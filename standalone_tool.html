@@ -1390,10 +1390,10 @@ return candidateFields
     };
 
     const emailService = {
-        buildMailtoUrl: (toEmails, ccEmails = 'accounting@rredco.com', subject, body) => {
+        buildMailtoUrl: (toEmails, ccEmails = 'chelsey.pierce@enlighten.llc, credittracking@enlighten.llc', subject, body) => {
             const cleanEmails = String(toEmails || '').split(/[,;\s]+/).map(e => e.trim()).filter(Boolean).join(',');
             let url = `mailto:${cleanEmails}?`;
-            const finalCc = ccEmails || 'accounting@rredco.com';
+            const finalCc = String(ccEmails || 'chelsey.pierce@enlighten.llc, credittracking@enlighten.llc').split(/[,;\s]+/).map(e => e.trim()).filter(Boolean).join(',');
             if (finalCc) url += `cc=${encodeURIComponent(finalCc)}&`;
             url += `subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
             return url;
@@ -3271,7 +3271,7 @@ const draftEmail = (brand) => {
     const vendorName = brand.vendor || brand.brand || 'Team';
     const storeName = activeSite.value === 'Redding' ? 'Sundial Collective – Redding' : (activeSite.value === 'Red Bluff' ? 'Sundial Collective – Red Bluff' : 'Sundial Collective – All Locations');
     const to = brand.email || '';
-    const cc = 'accounting@rredco.com';
+    const cc = 'chelsey.pierce@enlighten.llc, credittracking@enlighten.llc';
     const subject = `Promo Credits Generated - ${reportMonth} 2026 - ${vendorName} - ${storeName}`;
     const body = `Hello ${vendorName} Team,\n\nPlease find the promo credits generated for ${reportMonth} 2026.\n\nTotal Promo Credits Generated (${reportMonth}): ${formatCurrency(brand.total)}\nTotal Qualifying Items: ${brand.credits.length}\n\nPlease review the attached ${reportMonth} report Excel file and let us know if you have any questions.\n\n-Accounting Specialist Nicholas Grace RREDCO`;
     window.location.href = emailService.buildMailtoUrl(to, cc, subject, body);
@@ -3282,7 +3282,7 @@ const draftStatementEmail = (brand) => {
     const vendorName = brand.vendor || brand.brand || 'Team';
     const storeName = activeSite.value === 'Redding' ? 'Sundial Collective – Redding' : (activeSite.value === 'Red Bluff' ? 'Sundial Collective – Red Bluff' : 'Sundial Collective – All Locations');
     const to = brand.email || '';
-    const cc = 'accounting@rredco.com';
+    const cc = 'chelsey.pierce@enlighten.llc, credittracking@enlighten.llc';
     const subject = `Promo Credit Statement (YTD) - ${statementMonth} 2026 - ${vendorName} - ${storeName}`;
     const body = `Hello ${vendorName} Team,\n\nPlease find the attached Year-to-Date promo credit statement through ${statementMonth} 2026.\n\n${statementMonth} Credits Generated: ${formatCurrency(brand.total)}\nYTD Credits Generated: ${formatCurrency(brand.ytdGenerated)}\nYTD Credits Applied: ${formatCurrency(brand.ytdApplied)}\nYTD Remaining Balance: ${formatCurrency(brand.ytdRemaining)}\n\nPlease review the attached YTD Excel statement and let us know if you have any questions.\n\n-Accounting Specialist Nicholas Grace RREDCO`;
     window.location.href = emailService.buildMailtoUrl(to, cc, subject, body);

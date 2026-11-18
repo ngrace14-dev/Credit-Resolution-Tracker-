@@ -83,10 +83,10 @@ ${userName}
 RREDCO`;
 };
 
-export const buildMailtoUrl = (toEmails, ccEmails = 'accounting@rredco.com', subject, body) => {
+export const buildMailtoUrl = (toEmails, ccEmails = 'chelsey.pierce@enlighten.llc, credittracking@enlighten.llc', subject, body) => {
     const cleanEmails = String(toEmails || '').split(/[,;\s]+/).map(e => e.trim()).filter(Boolean).join(',');
     let url = `mailto:${cleanEmails}?`;
-    const finalCc = ccEmails || 'accounting@rredco.com';
+    const finalCc = String(ccEmails || 'chelsey.pierce@enlighten.llc, credittracking@enlighten.llc').split(/[,;\s]+/).map(e => e.trim()).filter(Boolean).join(',');
     if (finalCc) url += `cc=${encodeURIComponent(finalCc)}&`;
     url += `subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     return url;

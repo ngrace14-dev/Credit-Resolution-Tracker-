@@ -274,7 +274,7 @@ createApp({
 
         const sendEmailDraft = () => {
             const to = selectedBrandForEmail.value?.email || '';
-            const cc = 'accounting@rredco.com';
+            const cc = 'chelsey.pierce@enlighten.llc,credittracking@enlighten.llc';
             const subject = encodeURIComponent(emailDraftSubject.value || '');
             const body = encodeURIComponent(emailDraftBody.value || '');
             window.open(`mailto:${to}?cc=${encodeURIComponent(cc)}&subject=${subject}&body=${body}`, '_blank');
@@ -985,7 +985,7 @@ createApp({
                 document.body.removeChild(link);
                 const subject = `Promo Credit Statement - ${storeName} - ${periodStr}`;
                 let body = `Hello ${vendorName},\n\nPlease find the attached cumulative promo credit statement for ${storeName} for the period ending ${periodStr}.\n\nThis statement includes a month-by-month reconciliation of credits generated vs. collections received, itemized promotional details, and active dates.\n\nPlease let us know if you have any questions or when we can expect the remaining balance to be applied to our account.\n\nBest regards,\n\n${storeName} Accounting Team\n`;
-                window.location.href = buildMailtoUrl(email, "accounting@rredco.com", subject, body);
+                window.location.href = buildMailtoUrl(email, "chelsey.pierce@enlighten.llc, credittracking@enlighten.llc", subject, body);
             } finally { isExporting.value = false; }
         };
 
