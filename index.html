@@ -576,6 +576,242 @@ No report entries found for {{ activeSite }} <span v-if="activeMonth !== 'All'">
 </div>
 </div>
 </main>
+<!-- TAB 5B: SUNDIAL AUDIT REPORT -->
+<main v-if="activeTab === 'SundialAudit'" class="flex-1 flex flex-col p-4 md:p-6 bg-gray-100 overflow-y-auto">
+<div class="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 mb-4">
+<div>
+<h2 class="text-xl font-bold text-gray-900 flex items-center gap-2">
+<i data-lucide="clipboard-check" class="w-6 h-6 text-emerald-600"></i>
+Sundial Audit Report — All Brands Consolidated Breakdown
+</h2>
+<p class="text-sm text-gray-500 mt-0.5">
+All brands on one page broken down by <strong>Brand &rarr; Promo Types &rarr; Dates Promos Ran</strong>. Line items collapse to a Brand Summary of Generated, Applied (resolved across Distributor GL), and Remaining Balance.
+</p>
+</div>
+<div class="flex flex-wrap items-center gap-2">
+<button @click="setAllSundialCollapse(true)" :class="sundialAuditCollapsed ? 'bg-gray-900 text-amber-400' : 'bg-white text-gray-700 border border-gray-300'" class="px-3 py-2 rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1.5">
+<i data-lucide="minimize-2" class="w-3.5 h-3.5"></i> Collapse to Brand Summary
+</button>
+<button @click="setAllSundialCollapse(false)" :class="!sundialAuditCollapsed ? 'bg-gray-900 text-amber-400' : 'bg-white text-gray-700 border border-gray-300'" class="px-3 py-2 rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1.5">
+<i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> Expand All Promo Schedules
+</button>
+<button @click="exportSundialAuditXLSX(true, false)" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shadow transition-all flex items-center gap-1.5" title="Exports exactly as default displayed (Filtered to Brand Summary with Gen/Coll/Left & Promo Dates visible; click + or unfilter in Excel to see full line-item breakdowns)">
+<i data-lucide="filter" class="w-4 h-4"></i> Export Default Filtered View (.xlsx — Unfilter to Expand)
+</button>
+<button @click="exportSundialAuditXLSX(true, true)" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold shadow transition-all flex items-center gap-1.5" title="Exports matching whichever brands/promos you currently have expanded on screen">
+<i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export Current Screen Expansion (.xlsx)
+</button>
+<button @click="exportSundialAuditCSVFile(false)" class="px-3 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-800 rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1.5">
+<i data-lucide="download" class="w-3.5 h-3.5 text-amber-500"></i> Export Summary &amp; Schedule CSV
+</button>
+</div>
+</div>
+
+<!-- KPI & DISTRIBUTOR POOL RECONCILIATION BANNER -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+<div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+<div class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">Total POS Generated ({{ activeMonth === 'All' ? 'YTD' : activeMonth }})</div>
+<div class="text-2xl font-extrabold text-gray-900 mt-1">{{ formatCurrency(sundialAuditData.totals.generated) }}</div>
+<div class="text-xs text-gray-500 mt-1">{{ sundialAuditData.totals.brandCount }} Active Brands ({{ activeSite }})</div>
+</div>
+<div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+<div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600">Total GL Applied (Brand + Distro)</div>
+<div class="text-2xl font-extrabold text-emerald-600 mt-1">{{ formatCurrency(sundialAuditData.totals.applied) }}</div>
+<div class="text-xs text-gray-500 mt-1">Includes Direct Brand &amp; Distributor Credits</div>
+</div>
+<div class="bg-white border border-amber-200 bg-amber-50/40 rounded-xl p-4 shadow-sm">
+<div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">Unallocated Distributor GL Pool</div>
+<div class="text-2xl font-extrabold text-amber-600 mt-1">{{ formatCurrency(sundialAuditData.totals.unallocatedPool) }}</div>
+<div class="text-[11px] text-amber-800 mt-1">Applied by Distributor (Nabis / Kiva) without child brand memo</div>
+</div>
+<div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+<div class="text-[10px] font-extrabold uppercase tracking-wider text-red-600">Net Remaining Balance</div>
+<div class="text-2xl font-extrabold" :class="sundialAuditData.totals.remaining > 0 ? 'text-red-600' : 'text-gray-900'">{{ formatCurrency(sundialAuditData.totals.remaining) }}</div>
+<div class="text-xs text-gray-500 mt-1">Generated minus Total Applied</div>
+</div>
+</div>
+
+<!-- MULTI-BRAND DISTRIBUTOR VS BRAND CROSSWALK BAR -->
+<div v-if="sundialAuditData.distributorPools && sundialAuditData.distributorPools.some(p => p.childBrandsGenerated > 0 || p.totalDistributorApplied > 0)" class="bg-gray-900 text-white rounded-xl p-4 mb-4 shadow border border-gray-800">
+<div class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-2 flex items-center gap-2">
+<i data-lucide="git-merge" class="w-4 h-4"></i> Distributor vs. Brand Credit Application Crosswalk
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+<div v-for="pool in sundialAuditData.distributorPools" :key="pool.distributorName" class="bg-gray-950/80 border border-gray-800 rounded-lg p-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 text-xs">
+<div>
+<div class="font-bold text-white">{{ pool.distributorName }}</div>
+<div class="text-[11px] text-gray-400">Child Brands POS Generated: <strong class="text-gray-200">{{ formatCurrency(pool.childBrandsGenerated) }}</strong></div>
+</div>
+<div class="flex flex-wrap gap-3 text-right">
+<div>
+<div class="text-[10px] text-gray-400 uppercase">Brand-Attributed GL</div>
+<div class="font-bold text-emerald-400">{{ formatCurrency(pool.allocatedAmount) }}</div>
+</div>
+<div>
+<div class="text-[10px] text-amber-400 uppercase">Unallocated Distro GL</div>
+<div class="font-bold text-amber-400">{{ formatCurrency(pool.unallocatedAmount) }}</div>
+</div>
+<div>
+<div class="text-[10px] text-gray-400 uppercase">Net Distro Balance</div>
+<div class="font-extrabold text-white">{{ formatCurrency(pool.childBrandsGenerated - pool.totalDistributorApplied) }}</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- FILTER BAR -->
+<div class="bg-white border border-gray-200 rounded-xl p-3 mb-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+<div class="flex flex-wrap items-center gap-2">
+<span class="text-xs font-bold text-gray-500 uppercase mr-1">Filter Status:</span>
+<button v-for="st in ['All', 'Outstanding', 'Applied', 'Resolved', 'Pool']" :key="st" @click="sundialStatusFilter = st" :class="sundialStatusFilter === st ? 'bg-emerald-600 text-white font-bold' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'" class="px-3 py-1 rounded-lg text-xs transition-colors">
+{{ st === 'Pool' ? 'Distributor Pool Linked' : st }}
+</button>
+</div>
+<div class="flex items-center gap-2">
+<label class="text-xs font-bold text-gray-500 uppercase">Distributor (GL Payer):</label>
+<select v-model="sundialDistroFilter" class="bg-gray-50 border border-gray-300 rounded-lg px-3 py-1.5 text-xs font-bold text-gray-800 outline-none focus:border-emerald-500">
+<option value="All">All Distributors</option>
+<option v-for="d in sundialAvailableDistributors" :key="d" :value="d">{{ d }}</option>
+</select>
+</div>
+</div>
+
+<!-- CONSOLIDATED ALL-BRANDS COLLAPSIBLE TABLE -->
+<div class="bg-white rounded-xl border border-gray-300 shadow-sm flex-1 min-h-[520px] flex flex-col overflow-hidden">
+<div class="overflow-auto flex-1 relative">
+<table class="excel-table min-w-full">
+<thead class="sticky top-0 bg-gray-900 text-white z-20">
+<tr>
+<th class="bg-gray-900 text-amber-400 w-10 text-center">+/-</th>
+<th class="bg-gray-900 text-white">Brand &amp; Quick Financial Summary</th>
+<th class="bg-gray-900 text-white">Promo Types &amp; Dates Promos Ran</th>
+<th class="bg-gray-900 text-white">Distributor (GL Payer)</th>
+<th class="bg-gray-900 text-right text-emerald-400">Generated (POS)</th>
+<th class="bg-gray-900 text-right text-amber-400">Collected / Applied (GL)</th>
+<th class="bg-gray-900 text-right text-red-400">Left on Table (Remaining)</th>
+<th class="bg-gray-900 text-center text-white">Attribution / Status</th>
+</tr>
+</thead>
+<tbody>
+<tr v-if="sundialAuditData.brandsList.length === 0">
+<td colspan="8" class="text-center py-12 text-gray-500 font-bold">
+No audit records found for {{ activeSite }} ({{ activeMonth }}). Upload or sync Master Workbook / Treez POS / Sage GL CSVs to populate.
+</td>
+</tr>
+<template v-for="brandObj in sundialAuditData.brandsList" :key="brandObj.brand">
+<!-- LEVEL 1: BRAND SUMMARY ROW (VISIBLE WITHOUT CLICKING) -->
+<tr @click="toggleSundialBrand(brandObj.brand)" class="cursor-pointer transition-colors border-b border-gray-200 align-top" :class="brandObj.brand.includes('Unallocated Pool') ? 'bg-amber-50/70 hover:bg-amber-100/70' : 'bg-white hover:bg-gray-50 font-semibold'">
+<td class="text-center font-mono font-bold text-emerald-600 pt-3">
+{{ sundialExpandedBrands[brandObj.brand] ? '−' : '+' }}
+</td>
+<td class="font-extrabold text-gray-900 whitespace-normal min-w-[280px]">
+<div class="flex flex-wrap items-center gap-2 mb-1.5">
+<span class="text-sm font-black text-gray-900">{{ brandObj.brand }}</span>
+<span class="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 font-bold">{{ brandObj.promoCount }} Promos • {{ brandObj.itemCount }} Items</span>
+</div>
+<div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold" title="Credits Generated (POS)">
+Gen: {{ formatCurrency(brandObj.generated) }}
+</span>
+<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-extrabold" title="Credits Collected / Applied (GL)">
+Coll: {{ formatCurrency(brandObj.applied) }}
+</span>
+<span class="px-2 py-0.5 rounded font-extrabold border" :class="brandObj.remaining > 0 ? 'bg-red-100 text-red-700 border-red-300' : 'bg-gray-100 text-gray-600 border-gray-300'" title="Left on the Table (Remaining Balance)">
+Left: {{ formatCurrency(brandObj.remaining) }}
+</span>
+</div>
+</td>
+<td class="text-xs text-gray-700 whitespace-normal min-w-[320px] max-w-[460px]">
+<div v-if="brandObj.promosList && brandObj.promosList.length > 0" class="space-y-1 max-h-28 overflow-y-auto pr-1">
+<div v-for="p in brandObj.promosList" :key="p.promoTitle" class="flex items-start justify-between gap-2 bg-gray-50 border border-gray-200/80 rounded px-2 py-1 text-[11px]">
+<div class="truncate font-bold text-gray-800" :title="p.promoTitle">{{ p.promoTitle }}</div>
+<div class="font-mono text-[10px] text-emerald-700 font-semibold shrink-0">{{ p.datesRanString }} <span class="text-gray-900 font-bold">({{ formatCurrency(p.generated) }})</span></div>
+</div>
+</div>
+<span v-else class="text-amber-700 font-medium text-xs">Distributor GL Pool / Credit Application ({{ brandObj.appliedEvents.length }} GL entries)</span>
+</td>
+<td class="text-xs font-bold text-gray-700 pt-3">{{ brandObj.distributor }}</td>
+<td class="text-right font-extrabold text-emerald-600 bg-emerald-50/30 pt-3 text-sm">{{ formatCurrency(brandObj.generated) }}</td>
+<td class="text-right font-extrabold text-amber-600 bg-amber-50/40 pt-3 text-sm">{{ formatCurrency(brandObj.applied) }}</td>
+<td class="text-right font-extrabold pt-3 text-sm" :class="brandObj.remaining > 0 ? 'text-red-600 bg-red-50/30' : (brandObj.remaining < 0 ? 'text-amber-600' : 'text-gray-500')">
+{{ formatCurrency(brandObj.remaining) }}
+</td>
+<td class="text-center pt-3">
+<div class="flex flex-col items-center gap-0.5">
+<span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase" :class="brandObj.remaining <= 0 && brandObj.generated > 0 ? 'bg-emerald-100 text-emerald-800' : (brandObj.applied > 0 ? 'bg-amber-100 text-amber-800' : (brandObj.remaining < 0 ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'))">
+{{ brandObj.status }}
+</span>
+<span v-if="brandObj.unallocatedPoolAvailable > 0" class="text-[10px] text-amber-700 font-bold">
++ {{ formatCurrency(brandObj.unallocatedPoolAvailable) }} in {{ brandObj.distributor }} Pool
+</span>
+</div>
+</td>
+</tr>
+
+
+<!-- LEVEL 2: EXPANDED PROMO TYPES & DATES PROMO RAN BREAKDOWN -->
+<template v-if="sundialExpandedBrands[brandObj.brand]">
+<template v-for="promo in brandObj.promosList" :key="brandObj.brand + '_' + promo.promoTitle">
+<tr @click.stop="toggleSundialPromo(brandObj.brand, promo.promoTitle)" class="bg-gray-50/90 hover:bg-gray-100 cursor-pointer text-xs border-b border-gray-200">
+<td class="text-center font-mono text-gray-500 pl-4">
+{{ sundialExpandedPromos[brandObj.brand + ':::' + promo.promoTitle] ? '▾' : '▸' }}
+</td>
+<td class="pl-6 font-bold text-emerald-800">
+↳ Promo: {{ promo.promoTitle }}
+<span class="text-[10px] text-gray-500 font-normal ml-1">({{ promo.unitsSold }} units / {{ promo.itemCount }} line items)</span>
+</td>
+<td class="font-mono text-[11px] text-gray-800 bg-emerald-50/60 font-semibold">
+<span class="text-emerald-700 font-bold">Dates Ran ({{ promo.activeDaysCount }}d):</span> {{ promo.datesRanString }}
+</td>
+<td class="text-gray-500">{{ brandObj.distributor }}</td>
+<td class="text-right font-bold text-emerald-700">{{ formatCurrency(promo.generated) }}</td>
+<td class="text-right text-gray-400">-</td>
+<td class="text-right font-bold text-red-600">{{ formatCurrency(promo.generated) }}</td>
+<td class="text-center text-[10px] text-gray-500 font-bold uppercase">Click for Line Items</td>
+</tr>
+
+<!-- LEVEL 3: GRANULAR POS LINE ITEMS (COLLAPSED UNDER PROMO TYPE) -->
+<tr v-if="sundialExpandedPromos[brandObj.brand + ':::' + promo.promoTitle]" v-for="item in promo.lineItems" :key="item.id" class="bg-gray-100/70 text-[11px] text-gray-600 border-b border-gray-200/60">
+<td></td>
+<td class="pl-12 font-medium text-gray-700">{{ item.productName }}</td>
+<td class="font-mono text-gray-600">Date: {{ item.date }} ({{ item.unitsSold }} units)</td>
+<td class="text-gray-500">{{ item.site }}</td>
+<td class="text-right font-mono text-emerald-700">{{ formatCurrency(item.amount) }}</td>
+<td class="text-right">-</td>
+<td class="text-right">-</td>
+<td class="text-center text-[10px] text-gray-400">POS Line Item</td>
+</tr>
+</template>
+
+<!-- LEVEL 2B: GL APPLIED CREDITS FOR THIS BRAND / DISTRIBUTOR -->
+<tr v-for="gl in brandObj.appliedEvents" :key="gl.id" class="bg-amber-50/50 text-xs border-b border-amber-100">
+<td class="text-center text-amber-600 font-bold">✓</td>
+<td class="pl-6 font-bold text-amber-900">
+↳ GL Credit Collected: {{ gl.memo }}
+</td>
+<td class="font-mono text-[11px] text-amber-800">Posted: {{ gl.date || gl.month }} | Doc: {{ gl.doc }}</td>
+<td class="font-bold text-amber-700">{{ gl.distributor }}</td>
+<td class="text-right text-gray-400">-</td>
+<td class="text-right font-extrabold text-amber-700">{{ formatCurrency(gl.amount) }}</td>
+<td class="text-right font-bold text-emerald-700">-{{ formatCurrency(gl.amount) }}</td>
+<td class="text-center text-[10px] font-bold uppercase text-amber-700">Distributor GL Applied</td>
+</tr>
+</template>
+</template>
+</tbody>
+<tfoot class="bg-gray-950 text-white font-extrabold sticky bottom-0 z-20">
+<tr>
+<td colspan="4" class="text-right uppercase tracking-wider text-xs text-gray-300 py-3 pr-4">Consolidated Sundial Audit Totals:</td>
+<td class="text-right text-emerald-400">{{ formatCurrency(sundialAuditData.totals.generated) }}</td>
+<td class="text-right text-amber-400">{{ formatCurrency(sundialAuditData.totals.applied) }}</td>
+<td class="text-right text-red-400">{{ formatCurrency(sundialAuditData.totals.remaining) }}</td>
+<td class="text-center text-xs text-gray-400">{{ sundialAuditData.totals.brandCount }} Brands</td>
+</tr>
+</tfoot>
+</table>
+</div>
+</div>
+</main>
 <!-- TAB 6: DASHBOARD OVERVIEW -->
 <main v-if="activeTab === 'Dashboard'" class="flex-1 flex flex-col p-4 md:p-6 bg-gray-100 overflow-y-auto">
 <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">

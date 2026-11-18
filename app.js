@@ -16,6 +16,7 @@ import { buildVendorsAndBrandsCSV, buildAnnualReportCSV, buildBrandVarianceCSV, 
 import { buildDefinitiveBrandMetrics, buildMonthlyReportSummaries, buildBrandAuditData, buildSageAuditData, calculateMonthlyReportData } from './services/reportService.js';
 import { buildTrackerSyncPayloads, buildGridImportPayloads, buildBrandImportPayloads } from './services/importService.js';
 import { processTreezUpload, processSageUpload } from './services/uploadService.js';
+import { buildSundialAuditReportData, exportSundialAuditWorkbookXLSX, generateSundialAuditCSV } from './services/sundialAuditService.js';
 
 
 import {
@@ -1085,6 +1086,7 @@ createApp({
             { name: 'Sales', label: 'Discovery Intake', icon: 'zap', group: 'Workbook' },
             { name: 'Recovery', label: 'Recovery Log', icon: 'check-circle', group: 'Workbook' },
             { name: 'Reports', label: 'Brand Reports', icon: 'file-text', group: 'Workbook' },
+            { name: 'SundialAudit', label: 'Sundial Audit Report', icon: 'clipboard-check', group: 'Workbook' },
             { name: 'WorkbookViewer', label: 'Excel Viewer', icon: 'table', group: 'Workbook' },
             { name: 'Validation', label: 'Workbook Parity', icon: 'shield-check', group: 'Workbook' },
             { name: 'BrandAudit', label: 'Brand Audit', icon: 'search', group: 'Workbook' },
@@ -1180,6 +1182,117 @@ createApp({
         const pushToMainTracker = () => {};
         const clearAllSalesData = () => {};
 
+        // --- SUNDIAL AUDIT REPORT STATE & ACTIONS ---
+        const sundialAuditCollapsed = ref(true);
+        const sundialExpandedBrands = ref({});
+        const sundialExpandedPromos = ref({});
+        const sundialStatusFilter = ref('All');
+        const sundialDistroFilter = ref('All');
+
+        const toggleSundialBrand = (brandName) => {
+            sundialExpandedBrands.value[brandName] = !sundialExpandedBrands.value[brandName];
+        };
+
+        const toggleSundialPromo = (brandName, promoTitle) => {
+            const key = `${brandName}:::${promoTitle}`;
+            sundialExpandedPromos.value[key] = !sundialExpandedPromos.value[key];
+        };
+
+        const setAllSundialCollapse = (collapseAll) => {
+            sundialAuditCollapsed.value = collapseAll;
+            if (collapseAll) {
+                sundialExpandedBrands.value = {};
+                sundialExpandedPromos.value = {};
+            } else {
+                const expB = {};
+                (sundialAuditData.value.brandsList || []).forEach(b => { expB[b.brand] = true; });
+                sundialExpandedBrands.value = expB;
+            }
+        };
+
+        const sundialAuditData = computed(() => {
+            const glRawRows = masterWorkbook.value?.data?.["GL Raw by Store"] || [];
+            const liveSageRows = localWorkbookState.sageData || [];
+            const firestoreRecovery = (ledgerEventsList.value || []).filter(e => e.type === 'RECOVERY' || e.type === 'APPLIED');
+            const combinedRecovery = [...firestoreRecovery, ...liveSageRows, ...glRawRows];
+
+            const baseData = buildSundialAuditReportData({
+                treesSalesData: treesSalesData.value || [],
+                recoveryEvents: combinedRecovery,
+                masterWorkbookData: masterWorkbook.value?.data,
+                masterBrands: masterBrands.value || [],
+                targetSite: activeSite.value,
+                targetMonth: activeMonth.value,
+                selectedPromos: globalPromoFilters.value,
+                searchQuery: searchQuery.value || '',
+                calendarMonths,
+                detectSiteFromName,
+                detectMonthFromDate
+            });
+
+            let filteredList = baseData.brandsList;
+            if (sundialStatusFilter.value !== 'All') {
+                filteredList = filteredList.filter(b => {
+                    if (sundialStatusFilter.value === 'Outstanding') return b.remaining > 0;
+                    if (sundialStatusFilter.value === 'Applied') return b.applied > 0;
+                    if (sundialStatusFilter.value === 'Resolved') return b.remaining <= 0 && b.generated > 0;
+                    if (sundialStatusFilter.value === 'Pool') return b.brand.includes('Unallocated Pool') || b.unallocatedPoolAvailable > 0;
+                    return true;
+                });
+            }
+            if (sundialDistroFilter.value !== 'All') {
+                filteredList = filteredList.filter(b => b.distributor === sundialDistroFilter.value);
+            }
+
+            return {
+                ...baseData,
+                brandsList: filteredList
+            };
+        });
+
+        const sundialAvailableDistributors = computed(() => {
+            const set = new Set();
+            (sundialAuditData.value.brandsList || []).forEach(b => {
+                if (b.distributor) set.add(b.distributor);
+            });
+            return Array.from(set).sort();
+        });
+
+        const exportSundialAuditXLSX = (includeLineItems = true, respectCurrentExpansion = false) => {
+            if (typeof XLSX === 'undefined') {
+                alert("Excel library not loaded.");
+                return;
+            }
+            exportSundialAuditWorkbookXLSX(XLSX, sundialAuditData.value, {
+                targetSite: activeSite.value,
+                targetMonth: activeMonth.value,
+                includeLineItems,
+                respectCurrentExpansion,
+                expandedBrands: sundialExpandedBrands.value,
+                expandedPromos: sundialExpandedPromos.value
+            });
+        };
+
+        const exportSundialAuditCSVFile = (includeLineItems = false) => {
+            const csv = generateSundialAuditCSV(sundialAuditData.value, {
+                targetSite: activeSite.value,
+                targetMonth: activeMonth.value,
+                includeLineItems
+            });
+            const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            const safeSite = (activeSite.value || 'Store').replace(/\s+/g, '_');
+            const safeMonth = (activeMonth.value || 'All').replace(/\s+/g, '_');
+            const suffix = includeLineItems ? 'Full_LineItems' : 'Summary_Schedule';
+            link.setAttribute("download", `Sundial_Audit_Report_${safeSite}_${safeMonth}_${suffix}_2026.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 150);
+        };
+
         return {
             inMemoryLedgerEvents,
             isProcessing, progressPercent, progressMessage, progressDetails, progressETA,
@@ -1211,7 +1324,11 @@ createApp({
             showWorkbookSyncModal, workbookPasteData, openWorkbookSyncModal, processWorkbookSync,
             exportYTDVariancePDF, exportBrandCSVReports, updateWorkbookFromSales, pushToMainTracker,
             emailReportMode, auditStartMonth: startMonth, auditEndMonth: endMonth, showEmailDraftModal, selectedBrandForEmail,
-            emailDraftSubject, emailDraftBody, openEmailDraft, refreshEmailDraft, sendEmailDraft, copyEmailToClipboard, closeEmailDraftModal
+            emailDraftSubject, emailDraftBody, openEmailDraft, refreshEmailDraft, sendEmailDraft, copyEmailToClipboard, closeEmailDraftModal,
+            sundialAuditData, sundialAuditCollapsed, sundialExpandedBrands, sundialExpandedPromos,
+            sundialStatusFilter, sundialDistroFilter, sundialAvailableDistributors,
+            toggleSundialBrand, toggleSundialPromo, setAllSundialCollapse,
+            exportSundialAuditXLSX, exportSundialAuditCSVFile
         };
     }
 }).mount('#app');
