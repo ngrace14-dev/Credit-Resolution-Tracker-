@@ -28,7 +28,14 @@ export const MULTI_BRAND_DISTRIBUTORS = [
             { patterns: ['ICED'], brand: 'Iced' },
             { patterns: ['CIZI'], brand: 'CIZI' },
             { patterns: ['KOA'], brand: 'KOA' },
-            { patterns: ['WCT'], brand: 'WCT' }
+            { patterns: ['WCT'], brand: 'WCT' },
+            { patterns: ['STATEHOUSE', 'STATE HOUSE'], brand: 'StateHouse' },
+            { patterns: ['KINGPEN', 'KING PEN'], brand: 'Kingpen' },
+            { patterns: ['KINGROLL', 'KING ROLL'], brand: 'Kingroll' },
+            { patterns: ['KINGCHEW', 'KING CHEW'], brand: 'Kingchew' },
+            { patterns: ['LOUDPACK', 'LOUD PACK'], brand: 'Loudpack' },
+            { patterns: ['DIME BAG'], brand: 'Dime Bag' },
+            { patterns: ['FUZZIES'], brand: 'Fuzzies' }
         ]
     },
     {
@@ -66,6 +73,7 @@ export const DIRECT_AND_SPECIALIZED_DISTRIBUTORS = [
     { patterns: ['MELI LBC INC', 'MELI LBC', 'PISTIL WHIP'], brand: 'Pistil Whip' },
     { patterns: ['ERRL HILL LLC', 'ERRL HILL'], brand: 'Errl Hill' },
     { patterns: ['OAKFRUITLAND'], brand: 'Oakfruitland' }
+];
 
 const escapeRegExp = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -138,8 +146,6 @@ export const resolveToTreezBrandName = (rawName, workbookData = null, treezRows 
     }
     return resolved;
 };
-
-];
 
 
 export const resolveBrandAndDistroFromSageEvent = (event, workbookData = null, brandDirectory = [], treezRows = []) => {
@@ -239,6 +245,189 @@ export const resolveBrandAndDistroFromSageEvent = (event, workbookData = null, b
         distributor: event.distributor || fallbackBrand,
         isPool: fallbackBrand.includes('Unallocated Pool')
     };
+};
+
+export const extractAllBrandsFromSageMemo = (rawMemo, workbookData = null, brandDirectory = [], treezRows = []) => {
+    if (!rawMemo) return [];
+    const upperMemo = String(rawMemo).toUpperCase().trim();
+
+    let strippedMemo = upperMemo;
+    for (const dist of MULTI_BRAND_DISTRIBUTORS) {
+        for (const dp of dist.distributorPatterns) {
+            strippedMemo = strippedMemo.replace(new RegExp(`\\b${escapeRegExp(dp)}\\b`, 'gi'), ' ');
+        }
+    }
+    for (const entry of DIRECT_AND_SPECIALIZED_DISTRIBUTORS) {
+        for (const pat of entry.patterns) {
+            if (/\b(LLC|INC|DISTRIBUTION|TECHNOLOGY|ENTERPRISE|MANAGEMENT|MANUFACTURING|INDUSTRIES|LABS|BAY)\b/.test(pat)) {
+                strippedMemo = strippedMemo.replace(new RegExp(`\\b${escapeRegExp(pat)}\\b`, 'gi'), ' ');
+            }
+        }
+    }
+
+    strippedMemo = strippedMemo
+        .replace(/\bE1[12]-5095-000\b/gi, ' ')
+        .replace(/\b(PROMO|PRODUCT)\s+CREDITS?\b/gi, ' ')
+        .replace(/\b(RETURN|DEFECTIVE)?\s*MERCHANDISE\b/gi, ' ')
+        .replace(/\b(PMTRX\d+|CM\s*\d+|SCR\d+)\b/gi, ' ')
+        .replace(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC|JANUARY|FEBRUARY|MARCH|APRIL|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER)\s+PROMO\b/gi, ' ');
+
+    const candidateDict = [];
+    const ignoreWords = new Set(['LLC', 'INC', 'PROMO', 'CREDIT', 'CREDITS', 'MERCHANDISE', 'RETURN', 'DEFECTIVE', 'PRODUCT', 'SALES', 'DISTRO', 'DISTRIBUTION']);
+    const addPattern = (pat, targetBrand) => {
+        const p = String(pat || '').toUpperCase().trim();
+        if (p.length < 3 || !targetBrand || ignoreWords.has(p)) return;
+        candidateDict.push({ pattern: p, brand: targetBrand });
+    };
+
+    const mappingRows = (workbookData && workbookData["Brand_Mapping"]) ? workbookData["Brand_Mapping"] : [];
+    for (const row of mappingRows) {
+        const stdName = String(row["Standardized POS Name (CSV)"] || '').trim();
+        if (!stdName) continue;
+        [row["Master Workbook Legacy Name"], row["Vendor"], row["Alias"], stdName].filter(Boolean).forEach(c => addPattern(c, stdName));
+    }
+
+    for (const dist of MULTI_BRAND_DISTRIBUTORS) {
+        for (const entry of dist.childBrands) {
+            for (const pat of entry.patterns) addPattern(pat, entry.brand);
+        }
+    }
+
+    for (const entry of DIRECT_AND_SPECIALIZED_DISTRIBUTORS) {
+        addPattern(entry.brand, entry.brand);
+        for (const pat of entry.patterns) {
+            if (!/\b(LLC|INC|DISTRIBUTION|TECHNOLOGY|ENTERPRISE|MANAGEMENT|MANUFACTURING)\b/.test(pat)) {
+                addPattern(pat, entry.brand);
+            }
+        }
+    }
+
+    for (const entry of (brandDirectory || [])) {
+        const v = String(entry.vendor || '').trim();
+        if (v.length >= 3) addPattern(v, v);
+    }
+
+    const treezBrandSet = new Set();
+    (treezRows || []).forEach(r => {
+        const b = String(r.brand || r['Product Brand'] || '').trim();
+        if (b && b.length >= 3) {
+            treezBrandSet.add(b);
+            addPattern(b, b);
+        }
+    });
+
+    candidateDict.sort((a, b) => b.pattern.length - a.pattern.length);
+
+    const matchedBrandsSet = new Set();
+    const matchedCanonical = [];
+    let workingText = strippedMemo;
+
+    for (const item of candidateDict) {
+        if (hasWordMatch(workingText, item.pattern)) {
+            const resolved = resolveToTreezBrandName(item.brand, workbookData, treezRows) || item.brand;
+            const normKey = normalizeBrandKey(resolved);
+            if (normKey && !matchedBrandsSet.has(normKey)) {
+                matchedBrandsSet.add(normKey);
+                matchedCanonical.push(resolved);
+            }
+            workingText = workingText.replace(new RegExp(`\\b${escapeRegExp(item.pattern)}\\b`, 'gi'), ' ');
+        }
+    }
+
+    const treezBrands = Array.from(treezBrandSet);
+    if (matchedCanonical.length === 1 && normalizeBrandKey(matchedCanonical[0]) === 'statehouse') {
+        const shPortfolio = ['Dime Bag', 'Fuzzies', 'Kingchew', 'Kingpen', 'Kingroll', 'Loudpack'];
+        const resolvedPortfolio = [];
+        const seenSh = new Set();
+        shPortfolio.forEach(shB => {
+            const r = resolveToTreezBrandName(shB, workbookData, treezRows);
+            const nk = normalizeBrandKey(r);
+            if (treezBrands.some(tb => normalizeBrandKey(tb) === nk) && !seenSh.has(nk)) {
+                seenSh.add(nk);
+                resolvedPortfolio.push(r);
+            }
+        });
+        if (!treezBrands.some(tb => normalizeBrandKey(tb) === 'statehouse') && resolvedPortfolio.length > 0) {
+            return resolvedPortfolio;
+        }
+    }
+
+    return matchedCanonical;
+};
+
+export const expandSageEventWithTreezWeights = (baseEvent, matchedBrands, treezRows = [], detectSiteFn = (s) => s, detectMonthFn = () => '') => {
+    if (!Array.isArray(matchedBrands) || matchedBrands.length <= 1) {
+        return [baseEvent];
+    }
+
+    const targetSite = detectSiteFn(baseEvent.site || baseEvent.Store || baseEvent.Location || '');
+    const targetMonth = baseEvent.isolation_month || baseEvent.month || detectMonthFn(baseEvent.date || baseEvent['Posted dt.'] || '');
+
+    const calcWeights = (filterByMonth, filterBySite) => {
+        const totals = {};
+        matchedBrands.forEach(b => { totals[b] = 0; });
+        (treezRows || []).forEach(sale => {
+            const title = String(sale.discountTitle || sale['Discount Title'] || '').toUpperCase();
+            if (title.includes('CUSTOM PRICE ADJUSTMENT')) return;
+            if (filterBySite && targetSite) {
+                const sSite = detectSiteFn(sale.site || sale['Store Name'] || sale.Location || '');
+                if (sSite && sSite !== targetSite) return;
+            }
+            if (filterByMonth && targetMonth) {
+                const sMonth = sale.isolation_month || sale.month || detectMonthFn(sale.dateClosed || sale.date || '');
+                if (sMonth && sMonth !== targetMonth) return;
+            }
+            const sBrand = sale.brand || sale['Product Brand'] || '';
+            const sNorm = normalizeBrandKey(sBrand);
+            for (const mb of matchedBrands) {
+                if (normalizeBrandKey(mb) === sNorm) {
+                    totals[mb] += (Number(sale.amount ?? sale.owed ?? sale.owedAmt ?? sale['Vendor Credit Owed'] ?? 0) || 0);
+                    break;
+                }
+            }
+        });
+        const sum = Object.values(totals).reduce((a, b) => a + b, 0);
+        return { totals, sum };
+    };
+
+    let weightData = calcWeights(true, true);
+    if (weightData.sum <= 0) weightData = calcWeights(false, true);
+    if (weightData.sum <= 0) weightData = calcWeights(false, false);
+
+    const totalAmount = Number(baseEvent.amount ?? cleanCurrency(baseEvent.Credit || 0) - cleanCurrency(baseEvent.Debit || 0)) || 0;
+    const splitEvents = [];
+    let allocatedSoFar = 0;
+
+    const activeBrands = weightData.sum > 0
+        ? matchedBrands.filter(b => weightData.totals[b] > 0)
+        : matchedBrands;
+
+    const rawMemo = baseEvent.memo || baseEvent['Memo/Description'] || '';
+    activeBrands.forEach((brandName, idx) => {
+        const isLast = idx === activeBrands.length - 1;
+        const ratio = weightData.sum > 0
+            ? (weightData.totals[brandName] / weightData.sum)
+            : (1 / activeBrands.length);
+        const shareAmt = isLast
+            ? Number((totalAmount - allocatedSoFar).toFixed(2))
+            : Number((totalAmount * ratio).toFixed(2));
+        allocatedSoFar = Number((allocatedSoFar + shareAmt).toFixed(2));
+
+        if (shareAmt !== 0) {
+            const pctStr = `${(ratio * 100).toFixed(1)}%`;
+            splitEvents.push({
+                ...baseEvent,
+                id: `${baseEvent.id || 'gl'}_split_${idx}`,
+                brand: brandName,
+                'Mapped Brand': brandName,
+                amount: shareAmt,
+                memo: `${rawMemo} [Multi-Brand Split: ${brandName} ${pctStr} of $${totalAmount.toFixed(2)}]`,
+                isMultiBrandSplit: true
+            });
+        }
+    });
+
+    return splitEvents.length > 0 ? splitEvents : [baseEvent];
 };
 
 export const buildSundialAuditReportData = ({
@@ -395,67 +584,90 @@ export const buildSundialAuditReportData = ({
     });
 
     // 2. Process GL / Applied Recovery Events (Sage GL & Historical Workbook)
-    (recoveryEvents || []).forEach((rec, idx) => {
-        const recSite = detectSiteFromName(rec.site || rec.Store || rec.Location || '');
+    (recoveryEvents || []).forEach((rawRec, idx) => {
+        const recSite = detectSiteFromName(rawRec.site || rawRec.Store || rawRec.Location || '');
         if (targetSite !== 'All' && recSite !== targetSite) return;
 
-        const rawDate = rec.date || rec['Posted dt.'] || '';
-        const recMonth = rec.isolation_month || rec.month || detectMonthFromDate(rawDate) || 'Unknown';
+        const rawDate = rawRec.date || rawRec['Posted dt.'] || '';
+        const recMonth = rawRec.isolation_month || rawRec.month || detectMonthFromDate(rawDate) || 'Unknown';
         if (targetMonth !== 'All' && recMonth !== targetMonth) return;
 
-        const amt = Number(rec.amount ?? cleanCurrency(rec.Credit || 0) - cleanCurrency(rec.Debit || 0)) || 0;
-        if (amt === 0) return;
+        const rawAmt = Number(rawRec.amount ?? cleanCurrency(rawRec.Credit || 0) - cleanCurrency(rawRec.Debit || 0)) || 0;
+        if (rawAmt === 0) return;
 
-        const resolved = resolveBrandAndDistroFromSageEvent(rec, masterWorkbookData, masterBrands, treesSalesData);
-        const stdBrand = resolved.brand;
-        const distroName = resolved.distributor;
+        const rawMemoText = [
+            rawRec['Mapped Brand'],
+            rawRec.memo,
+            rawRec['Memo/Description'],
+            rawRec.searchMemo,
+            rawRec.brand
+        ].filter(Boolean).join(' | ');
 
-        if (resolved.isPool && distributorPools[distroName]) {
-            distributorPools[distroName].unallocatedAmount += amt;
-            distributorPools[distroName].totalDistributorApplied += amt;
-            distributorPools[distroName].transactions.push({
-                id: rec.id || `gl_pool_${idx}`,
+        const extractedBrands = rawRec.isMultiBrandSplit
+            ? [rawRec.brand]
+            : extractAllBrandsFromSageMemo(rawMemoText, masterWorkbookData, masterBrands, treesSalesData);
+
+        const expandedRecs = extractedBrands.length > 1
+            ? expandSageEventWithTreezWeights({ ...rawRec, amount: rawAmt }, extractedBrands, treesSalesData, detectSiteFromName, detectMonthFromDate)
+            : [rawRec];
+
+        expandedRecs.forEach((rec, subIdx) => {
+            const amt = Number(rec.amount ?? cleanCurrency(rec.Credit || 0) - cleanCurrency(rec.Debit || 0)) || 0;
+            if (amt === 0) return;
+
+            const resolved = rec.isMultiBrandSplit
+                ? { brand: rec.brand, distributor: getDistributorForBrand(rec.brand), isPool: false }
+                : resolveBrandAndDistroFromSageEvent(rec, masterWorkbookData, masterBrands, treesSalesData);
+            const stdBrand = resolved.brand;
+            const distroName = resolved.distributor;
+
+            if (resolved.isPool && distributorPools[distroName]) {
+                distributorPools[distroName].unallocatedAmount += amt;
+                distributorPools[distroName].totalDistributorApplied += amt;
+                distributorPools[distroName].transactions.push({
+                    id: rec.id || `gl_pool_${idx}_${subIdx}`,
+                    date: rawDate,
+                    month: recMonth,
+                    site: recSite,
+                    distributor: distroName,
+                    mappedBrand: stdBrand,
+                    memo: rec.memo || rec['Memo/Description'] || rec.doc || '',
+                    doc: rec.doc || rec.Doc || rec.invoice_ref || '',
+                    amount: amt,
+                    isUnallocated: true
+                });
+            } else if (distributorPools[distroName]) {
+                distributorPools[distroName].allocatedAmount += amt;
+                distributorPools[distroName].totalDistributorApplied += amt;
+                distributorPools[distroName].transactions.push({
+                    id: rec.id || `gl_alloc_${idx}_${subIdx}`,
+                    date: rawDate,
+                    month: recMonth,
+                    site: recSite,
+                    distributor: distroName,
+                    mappedBrand: stdBrand,
+                    memo: rec.memo || rec['Memo/Description'] || rec.doc || '',
+                    doc: rec.doc || rec.Doc || rec.invoice_ref || '',
+                    amount: amt,
+                    isUnallocated: false
+                });
+            }
+
+            const brandEntry = ensureBrand(stdBrand);
+            brandEntry.applied += amt;
+            if (recMonth && brandEntry.monthlyBreakdown[recMonth]) {
+                brandEntry.monthlyBreakdown[recMonth].applied += amt;
+            }
+            brandEntry.appliedEvents.push({
+                id: rec.id || `gl_${idx}_${subIdx}`,
                 date: rawDate,
                 month: recMonth,
                 site: recSite,
                 distributor: distroName,
-                mappedBrand: stdBrand,
-                memo: rec.memo || rec['Memo/Description'] || rec.doc || '',
-                doc: rec.doc || rec.Doc || rec.invoice_ref || '',
-                amount: amt,
-                isUnallocated: true
+                memo: rec.memo || rec['Memo/Description'] || rec.invoice_ref || 'GL Credit',
+                doc: rec.doc || rec.Doc || rec.invoice_ref || '-',
+                amount: amt
             });
-        } else if (distributorPools[distroName]) {
-            distributorPools[distroName].allocatedAmount += amt;
-            distributorPools[distroName].totalDistributorApplied += amt;
-            distributorPools[distroName].transactions.push({
-                id: rec.id || `gl_alloc_${idx}`,
-                date: rawDate,
-                month: recMonth,
-                site: recSite,
-                distributor: distroName,
-                mappedBrand: stdBrand,
-                memo: rec.memo || rec['Memo/Description'] || rec.doc || '',
-                doc: rec.doc || rec.Doc || rec.invoice_ref || '',
-                amount: amt,
-                isUnallocated: false
-            });
-        }
-
-        const brandEntry = ensureBrand(stdBrand);
-        brandEntry.applied += amt;
-        if (recMonth && brandEntry.monthlyBreakdown[recMonth]) {
-            brandEntry.monthlyBreakdown[recMonth].applied += amt;
-        }
-        brandEntry.appliedEvents.push({
-            id: rec.id || `gl_${idx}`,
-            date: rawDate,
-            month: recMonth,
-            site: recSite,
-            distributor: distroName,
-            memo: rec.memo || rec['Memo/Description'] || rec.invoice_ref || 'GL Credit',
-            doc: rec.doc || rec.Doc || rec.invoice_ref || '-',
-            amount: amt
         });
     });
 

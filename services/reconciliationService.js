@@ -1,6 +1,6 @@
 // services/reconciliationService.js
 import { parseCSVText, parseCSVRow, cleanCurrency, csvEscape, normalizeHeader } from './csvService.js';
-import { MULTI_BRAND_DISTRIBUTORS, DIRECT_AND_SPECIALIZED_DISTRIBUTORS } from './sundialAuditService.js';
+import { MULTI_BRAND_DISTRIBUTORS, DIRECT_AND_SPECIALIZED_DISTRIBUTORS, extractAllBrandsFromSageMemo, normalizeBrandKey } from './sundialAuditService.js';
 
 /**
  * Known Distributor Domain-to-Standardized-Name Dictionary
@@ -403,7 +403,10 @@ export function runProportionalReconciliation({
     });
 
     const distributorAppliedMap = {};
+    const brandDirectAppliedMap = {};
     let totalSageAppliedAll = 0;
+
+    const brandDirectoryList = Object.keys(emailMapping || {}).map(v => ({ vendor: v, email: emailMapping[v] }));
 
     sageRows.forEach(row => {
         const rawMemo = String(
@@ -426,15 +429,51 @@ export function runProportionalReconciliation({
         const credit = cleanCurrency(rawCredit);
         if (credit === 0) return;
 
-        const distributor = resolveSageMemoDistributor(
-            rawMemo,
-            knownDistributors,
-            brandToDistributor,
-            repBrandToDistributor
-        );
-
-        distributorAppliedMap[distributor] = (distributorAppliedMap[distributor] || 0) + credit;
         totalSageAppliedAll += credit;
+
+        const matchedBrands = extractAllBrandsFromSageMemo(rawMemo, null, brandDirectoryList, treezRows);
+        const validMatched = (matchedBrands || []).filter(b => b && b !== 'Unmapped' && !b.includes('Unallocated Pool'));
+
+        if (validMatched.length === 1) {
+            const bName = validMatched[0];
+            const nBrand = normalizeKey(bName);
+            const canonical = brandDisplayCanonical[nBrand] || bName;
+            const dist = resolveTreezBrandDistributor(canonical, brandToDistributor, repBrandToDistributor);
+            const compKey = `${dist}|||${canonical}`;
+            if (!brandGeneratedMap[compKey]) {
+                brandGeneratedMap[compKey] = { distributor: dist, brand: canonical, ytdGenerated: 0 };
+            }
+            brandDirectAppliedMap[compKey] = (brandDirectAppliedMap[compKey] || 0) + credit;
+        } else if (validMatched.length > 1) {
+            const resolvedMatches = validMatched.map(bName => {
+                const nBrand = normalizeKey(bName);
+                const canonical = brandDisplayCanonical[nBrand] || bName;
+                const dist = resolveTreezBrandDistributor(canonical, brandToDistributor, repBrandToDistributor);
+                const compKey = `${dist}|||${canonical}`;
+                if (!brandGeneratedMap[compKey]) {
+                    brandGeneratedMap[compKey] = { distributor: dist, brand: canonical, ytdGenerated: 0 };
+                }
+                return { compKey, gen: brandGeneratedMap[compKey].ytdGenerated };
+            });
+            const totalMatchedGen = resolvedMatches.reduce((s, m) => s + m.gen, 0);
+            let allocated = 0;
+            resolvedMatches.forEach((m, idx) => {
+                const isLast = idx === resolvedMatches.length - 1;
+                const ratio = totalMatchedGen > 0 ? (m.gen / totalMatchedGen) : (1 / resolvedMatches.length);
+                const share = isLast ? Number((credit - allocated).toFixed(2)) : Number((credit * ratio).toFixed(2));
+                allocated = Number((allocated + share).toFixed(2));
+                brandDirectAppliedMap[m.compKey] = (brandDirectAppliedMap[m.compKey] || 0) + share;
+            });
+        } else {
+            const distributor = resolveSageMemoDistributor(
+                rawMemo,
+                knownDistributors,
+                brandToDistributor,
+                repBrandToDistributor
+            );
+            distributorAppliedMap[distributor] = (distributorAppliedMap[distributor] || 0) + credit;
+        }
+    });
 
     const distributorGeneratedMap = {};
     Object.values(brandGeneratedMap).forEach(entry => {
@@ -442,12 +481,13 @@ export function runProportionalReconciliation({
             (distributorGeneratedMap[entry.distributor] || 0) + entry.ytdGenerated;
     });
 
-    const ledgerRows = Object.values(brandGeneratedMap).map(entry => {
+    const ledgerRows = Object.entries(brandGeneratedMap).map(([compKey, entry]) => {
         const totalDistGenerated = distributorGeneratedMap[entry.distributor] || 0;
-        const totalDistApplied = distributorAppliedMap[entry.distributor] || 0;
+        const unallocDistApplied = distributorAppliedMap[entry.distributor] || 0;
+        const directApplied = brandDirectAppliedMap[compKey] || 0;
 
         const weightRatio = totalDistGenerated > 0 ? (entry.ytdGenerated / totalDistGenerated) : 0;
-        const extrapolatedApplied = weightRatio * totalDistApplied;
+        const extrapolatedApplied = directApplied + (weightRatio * unallocDistApplied);
         const trueOpenBalance = entry.ytdGenerated - extrapolatedApplied;
 
         return {
@@ -522,5 +562,3 @@ export function parseRawCSVToObjects(csvText) {
     }
     return objects;
 }
-
-    });
