@@ -1936,7 +1936,7 @@ resolve(cleaned);
                 "Geek THCX": "ginaalvarezrep@gmail.com",
                 "Gelato": "marion@flavrhouse.com",
                 "GELATO": "marion@flavrhouse.com",
-                "GLASS HOUSE FARM": "ibarragan@glasshousegroup.com",
+                "GLASS HOUSE FARM": "ibarragan@glasshousegroup.com, lfernando@glasshousegroup.com",
                 "Globs": "Dylan@getglobs.com",
                 "GLOBS": "Dylan@getglobs.com",
                 "Gold Drop": "virginia@petalfast.com",
@@ -2103,8 +2103,8 @@ resolve(cleaned);
                 "PISTIL WHIP": "ginaalvarezrep@gmail.com",
                 "PlugPlay": "jordan.gehr@plugplay.com",
                 "PLUGPLAY": "jordan.gehr@plugplay.com",
-                "PLUS": "ibarragan@glasshousegroup.com",
-                "Plus": "ibarragan@glasshousegroup.com",
+                "PLUS": "ibarragan@glasshousegroup.com, lfernando@glasshousegroup.com",
+                "Plus": "ibarragan@glasshousegroup.com, lfernando@glasshousegroup.com",
                 "POPPY'S": "orders@frootbrand.com",
                 "Potters": "ali@potters.co",
                 "POTTER'S": "ali@potters.co",
@@ -2246,7 +2246,7 @@ resolve(cleaned);
                 "Cru": "schan@falconbrands.com",
                 "Cruisers": "mamato@statelydistro.com",
                 "Dizzies": "travis@elevateholdings.com",
-                "Glass House Farms": "ajacoby@glasshousegroup.com",
+                "Glass House Farms": "ibarragan@glasshousegroup.com, lfernando@glasshousegroup.com",
                 "Gold Flora": "mamato@statelydistro.com",
                 "Green Dragon": "ldegraffenreidt@greendragondistro.com",
                 "Grizzly Peak": "garren@grizzlypeakfarms.com",
@@ -2435,6 +2435,11 @@ return results;
                                         discountTitle: row['Discount Title'] || row.discountTitle || row.promoType || 'Promo',
                                         productName: row['Product Name'] || row.productName || '',
                                         unitsSold: row['Units Sold'] || row.unitsSold || 1,
+                                        productType: row['Product Type'] || row.productType || '',
+                                        discounts: row['Discounts'] ?? row['Discount Amount'] ?? row.discounts ?? row.discountAmount ?? '',
+                                        discountPercent: row['Discount %'] ?? row['Discount Percent'] ?? row.discountPercent ?? '',
+                                        costPerUnit: row['Cost Per Unit'] ?? row['Unit Cost'] ?? row.costPerUnit ?? '',
+                                        stateTrackingId: row['State Tracking Id'] || row['State Tracking ID'] || row['Tracking ID'] || row.stateTrackingId || row.trackingId || '',
                                         raw: row
                                     };
                                 });
@@ -3606,15 +3611,56 @@ const downloadMonthlyReport = (brandOrMonthGroup) => {
     const wb = XLSX.utils.book_new();
     const wsData = [];
     
-    // Header Row
-    wsData.push(['Promotion', 'Date Closed', 'Month', 'Store Location', 'Product Brand', 'Product Name', 'Units Sold', 'Credit Amount Owed']);
+    // Header Row (13 Columns)
+    wsData.push([
+        'Promotion',
+        'Date Closed',
+        'Month',
+        'Store Location',
+        'Product Brand',
+        'Product Name',
+        'Units Sold',
+        'Credit Amount Owed',
+        'Product Type',
+        'Discounts',
+        'Discount %',
+        'Cost Per Unit',
+        'State Tracking Id'
+    ]);
+
+    const extractSaleField = (sale, ...keys) => {
+        const raw = sale.raw || {};
+        for (const k of keys) {
+            if (sale[k] !== undefined && sale[k] !== null && sale[k] !== '') return sale[k];
+            if (raw[k] !== undefined && raw[k] !== null && raw[k] !== '') return raw[k];
+        }
+        const rawKeys = Object.keys(raw);
+        for (const k of keys) {
+            const lowerK = k.toLowerCase().trim();
+            const matchKey = rawKeys.find(rk => rk.toLowerCase().trim() === lowerK);
+            if (matchKey && raw[matchKey] !== undefined && raw[matchKey] !== null && raw[matchKey] !== '') {
+                return raw[matchKey];
+            }
+        }
+        return '';
+    };
+
+    const parseNumericOrKeep = (val) => {
+        if (val === '' || val === null || val === undefined) return '';
+        if (typeof val === 'number') return val;
+        const cleaned = String(val).replace(/[^0-9.-]+/g, '');
+        if (cleaned !== '' && !isNaN(Number(cleaned)) && /[0-9]/.test(cleaned)) {
+            return Number(cleaned);
+        }
+        return val;
+    };
 
     Object.keys(promoGroups).forEach(promoName => {
         let subtotal = 0;
         
         // Add Promo Summary Row (This will be visible by default)
         const summaryRowIndex = wsData.length;
-        wsData.push([`Total for ${promoName}`, '', '', '', '', '', '', 0]); // 0 is a placeholder
+        wsData.push([`Total for ${promoName}`, '', '', '', '', '', '', 0, '', '', '', '', '']); // 0 is a placeholder
         
         promoGroups[promoName].forEach(sale => {
             const date = sale.date || sale.dateClosed || '';
@@ -3624,12 +3670,31 @@ const downloadMonthlyReport = (brandOrMonthGroup) => {
             const prodName = String(sale['Product Name'] || sale.productName || 'N/A').replace(/"/g, '""');
             const units = sale['Qty Sold'] || sale.unitsSold || sale.qty || sale.units || 1;
             const amt = Number(sale.amount) || 0;
+            const productType = String(extractSaleField(sale, 'Product Type', 'productType', 'Product_Type') || '');
+            const discounts = parseNumericOrKeep(extractSaleField(sale, 'Discounts', 'Discount Amount', 'Discount', 'discounts', 'discountAmount'));
+            const discountPct = extractSaleField(sale, 'Discount %', 'Discount Percent', 'discountPercent', 'Discount_Percent');
+            const costPerUnit = parseNumericOrKeep(extractSaleField(sale, 'Cost Per Unit', 'Unit Cost', 'costPerUnit', 'Cost_Per_Unit'));
+            const stateTrackingId = String(extractSaleField(sale, 'State Tracking Id', 'State Tracking ID', 'Tracking ID', 'Tracking Id', 'stateTrackingId', 'trackingId') || '');
             
             subtotal += amt;
             grandTotal += amt;
             
-            // Add Line Item Row
-            wsData.push([promoName, date, month, site, brand, prodName, units, amt]);
+            // Add Line Item Row (13 Columns)
+            wsData.push([
+                promoName,
+                date,
+                month,
+                site,
+                brand,
+                prodName,
+                units,
+                amt,
+                productType,
+                discounts,
+                discountPct,
+                costPerUnit,
+                stateTrackingId
+            ]);
         });
         
         // Update the summary row with the actual subtotal
@@ -3638,17 +3703,19 @@ const downloadMonthlyReport = (brandOrMonthGroup) => {
 
     // Add Grand Total Row
     const grandTotalRowIndex = wsData.length;
-    wsData.push([`Grand Total (${targetMonth})`, '', '', '', '', '', '', grandTotal]);
+    wsData.push([`Grand Total (${targetMonth})`, '', '', '', '', '', '', grandTotal, '', '', '', '', '']);
 
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     
     for (let r = 1; r < wsData.length; r++) {
-        const cell = ws[XLSX.utils.encode_cell({c: 7, r: r})];
-        if (cell && typeof cell.v === 'number') cell.z = '"$"#,##0.00';
+        [7, 9, 11].forEach(colIdx => {
+            const cell = ws[XLSX.utils.encode_cell({c: colIdx, r: r})];
+            if (cell && typeof cell.v === 'number') cell.z = '"$"#,##0.00';
+        });
     }
 
-    // Bold line (top border) above Grand Total row across all columns A-H
-    for (let c = 0; c < 8; c++) {
+    // Bold line (top border) above Grand Total row across all columns A-M
+    for (let c = 0; c < 13; c++) {
         const cellAddr = XLSX.utils.encode_cell({ c: c, r: grandTotalRowIndex });
         if (!ws[cellAddr]) {
             ws[cellAddr] = { t: 's', v: '' };
@@ -3660,7 +3727,7 @@ const downloadMonthlyReport = (brandOrMonthGroup) => {
     }
 
     // Auto-filter settings (Optional, helps users filter columns)
-    ws['!autofilter'] = { ref: `A1:H${wsData.length}` };
+    ws['!autofilter'] = { ref: `A1:M${wsData.length}` };
 
     // Set Column Widths for better visibility
     ws['!cols'] = [
@@ -3671,7 +3738,12 @@ const downloadMonthlyReport = (brandOrMonthGroup) => {
         { wch: 20 }, // Product Brand
         { wch: 40 }, // Product Name
         { wch: 10 }, // Units Sold
-        { wch: 20 }  // Credit Amount Owed
+        { wch: 20 }, // Credit Amount Owed
+        { wch: 18 }, // Product Type
+        { wch: 15 }, // Discounts
+        { wch: 12 }, // Discount %
+        { wch: 15 }, // Cost Per Unit
+        { wch: 28 }  // State Tracking Id
     ];
     
     // Group rows logic (collapsing line items under their summary)
@@ -3771,7 +3843,48 @@ wsData.push(["Note", targetSite, targetVendor, 0, unallocatedPoolTotal, 0, `Unal
 wsData.push([]);
 wsData.push(["--- SECTION 2: ITEMIZED ACTIVITY GROUPED BY PROMOTION ---"]);
 wsData.push([]);
-wsData.push(['Promotion', 'Date Closed', 'Month', 'Store Location', 'Product Brand', 'Product Name', 'Units Sold', 'Credit Amount Owed']);
+wsData.push([
+    'Promotion',
+    'Date Closed',
+    'Month',
+    'Store Location',
+    'Product Brand',
+    'Product Name',
+    'Units Sold',
+    'Credit Amount Owed',
+    'Product Type',
+    'Discounts',
+    'Discount %',
+    'Cost Per Unit',
+    'State Tracking Id'
+]);
+
+const extractSaleField = (sale, ...keys) => {
+    const raw = sale.raw || {};
+    for (const k of keys) {
+        if (sale[k] !== undefined && sale[k] !== null && sale[k] !== '') return sale[k];
+        if (raw[k] !== undefined && raw[k] !== null && raw[k] !== '') return raw[k];
+    }
+    const rawKeys = Object.keys(raw);
+    for (const k of keys) {
+        const lowerK = k.toLowerCase().trim();
+        const matchKey = rawKeys.find(rk => rk.toLowerCase().trim() === lowerK);
+        if (matchKey && raw[matchKey] !== undefined && raw[matchKey] !== null && raw[matchKey] !== '') {
+            return raw[matchKey];
+        }
+    }
+    return '';
+};
+
+const parseNumericOrKeep = (val) => {
+    if (val === '' || val === null || val === undefined) return '';
+    if (typeof val === 'number') return val;
+    const cleaned = String(val).replace(/[^0-9.-]+/g, '');
+    if (cleaned !== '' && !isNaN(Number(cleaned)) && /[0-9]/.test(cleaned)) {
+        return Number(cleaned);
+    }
+    return val;
+};
 
 const rawSales = inMemoryLedgerEvents.value.filter(sale => {
 if (sale.type !== 'GENERATED') return false;
@@ -3798,7 +3911,7 @@ Object.keys(promoGroups).forEach(promoName => {
 let subtotal = 0;
 
 const summaryRowIndex = wsData.length;
-wsData.push([`Total for ${promoName}`, '', '', '', '', '', '', 0]); 
+wsData.push([`Total for ${promoName}`, '', '', '', '', '', '', 0, '', '', '', '', '']); 
 
 promoGroups[promoName].forEach(sale => {
 const date = sale.date || sale.dateClosed || '';
@@ -3808,19 +3921,38 @@ const brand = resolveToTreezBrandName(sale.brand, masterWorkbook.value?.data, tr
 const prodName = String(sale['Product Name'] || sale.productName || 'N/A').replace(/"/g, '""');
 const units = sale['Qty Sold'] || sale.unitsSold || sale.qty || sale.units || 1;
 const amt = Number(sale.amount) || 0;
+const productType = String(extractSaleField(sale, 'Product Type', 'productType', 'Product_Type') || '');
+const discounts = parseNumericOrKeep(extractSaleField(sale, 'Discounts', 'Discount Amount', 'Discount', 'discounts', 'discountAmount'));
+const discountPct = extractSaleField(sale, 'Discount %', 'Discount Percent', 'discountPercent', 'Discount_Percent');
+const costPerUnit = parseNumericOrKeep(extractSaleField(sale, 'Cost Per Unit', 'Unit Cost', 'costPerUnit', 'Cost_Per_Unit'));
+const stateTrackingId = String(extractSaleField(sale, 'State Tracking Id', 'State Tracking ID', 'Tracking ID', 'Tracking Id', 'stateTrackingId', 'trackingId') || '');
 
 subtotal += amt;
 grandTotal += amt;
 
 hiddenRows.push(wsData.length);
-wsData.push([promoName, date, month, site, brand, prodName, units, amt]);
+wsData.push([
+    promoName,
+    date,
+    month,
+    site,
+    brand,
+    prodName,
+    units,
+    amt,
+    productType,
+    discounts,
+    discountPct,
+    costPerUnit,
+    stateTrackingId
+]);
 });
 
 wsData[summaryRowIndex][7] = subtotal;
 });
 
 const grandTotalRowIndex = wsData.length;
-wsData.push([`Grand Total (${targetMonth === 'All' ? 'YTD' : targetMonth})`, '', '', '', '', '', '', grandTotal]);
+wsData.push([`Grand Total (${targetMonth === 'All' ? 'YTD' : targetMonth})`, '', '', '', '', '', '', grandTotal, '', '', '', '', '']);
 
 const ws = XLSX.utils.aoa_to_sheet(wsData);
 
@@ -3830,13 +3962,15 @@ for (let r = 1; r < wsData.length; r++) {
         const cell = ws[XLSX.utils.encode_cell({c: c, r: r})];
         if (cell && typeof cell.v === 'number') cell.z = '"$"#,##0.00';
     });
-    // Format Itemized Credit Amount Owed in Section 2 (Col H)
-    const cellH = ws[XLSX.utils.encode_cell({c: 7, r: r})];
-    if (cellH && typeof cellH.v === 'number') cellH.z = '"$"#,##0.00';
+    // Format Itemized Credit Amount Owed, Discounts, Cost Per Unit in Section 2 (Cols H, J, L)
+    [7, 9, 11].forEach(c => {
+        const cell = ws[XLSX.utils.encode_cell({c: c, r: r})];
+        if (cell && typeof cell.v === 'number') cell.z = '"$"#,##0.00';
+    });
 }
 
-// Bold line (top border) above Grand Total row across all columns A-H
-for (let c = 0; c < 8; c++) {
+// Bold line (top border) above Grand Total row across all columns A-M
+for (let c = 0; c < 13; c++) {
     const cellAddr = XLSX.utils.encode_cell({ c: c, r: grandTotalRowIndex });
     if (!ws[cellAddr]) {
         ws[cellAddr] = { t: 's', v: '' };
@@ -3855,7 +3989,12 @@ ws['!cols'] = [
     { wch: 20 }, 
     { wch: 40 }, 
     { wch: 15 }, 
-    { wch: 20 }  
+    { wch: 20 },
+    { wch: 18 },
+    { wch: 15 },
+    { wch: 12 },
+    { wch: 15 },
+    { wch: 28 }
 ];
 
 ws['!rows'] = [];
