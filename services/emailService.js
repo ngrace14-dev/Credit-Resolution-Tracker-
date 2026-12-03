@@ -2,6 +2,29 @@
 
 const formatCurrency = (val) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val || 0);
 
+const EXCEL_VIEWING_INSTRUCTIONS = `How to Open & View All Data in the Attached Report
+Step 1: Open the File
+
+If you have Microsoft Excel: Double-click the attached .xlsx file to open it directly on your computer.
+
+If you do not have Excel (Free Browser Option): Save the attachment, upload it to Google Drive (drive.google.com), and double-click the file to open it in Google Sheets.
+
+Step 2: Expand Collapsed Sections (The + Sign Near Row 1)
+Some sections of this report are grouped and collapsed for readability.
+
+In Microsoft Excel: Look at the gray margin on the far left of the spreadsheet (to the left of the row numbers) and click the + button to expand a section—or click the highest numbered button (1, 2, or 3) in the very top-left corner above Row 1 to expand all sections at once.
+
+In Google Sheets: Look at the gray margin to the left of the row numbers and click the + button to expand a section—or right-click any + or - sign in that margin and select Expand all row groups.
+
+Step 3: Clear Active Column Filters (If Rows Are Missing)
+If row numbers on the left skip numbers or appear in blue/green text, a data filter is hiding rows.
+
+In Microsoft Excel: Click the Data tab in the top ribbon and select Clear (or click the funnel icon on any filtered column header in Row 1 and select Clear Filter).
+
+In Google Sheets: Click Data in the top menu and select Remove filter (or click the X on the far right of the dark gray bar if you see one at the top of your screen).`;
+
+export { EXCEL_VIEWING_INSTRUCTIONS };
+
 export const buildStandardEmail = (brandName, reportData, config) => {
     const { activeSite, startPeriod, endPeriod, userName } = config;
     
@@ -31,7 +54,11 @@ Please review the attached summary with your Accounting or Accounts Receivable t
 We appreciate your continued partnership and assistance in keeping our promotional credits current. Thank you for your support!
 Best regards,
 ${userName}
-RREDCO`;
+RREDCO
+
+---
+
+${EXCEL_VIEWING_INSTRUCTIONS}`;
 };
 
 export const buildAuditFindingEmail = (brandName, auditData, config) => {

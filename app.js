@@ -11,7 +11,7 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gst
 import { parseCSVText, parseCSVRow, parseCompoundStatement, cleanString, cleanCurrency, csvEscape, normalizeHeader, validateHeaders } from './services/csvService.js';
 import { normalizeTreezLedger, normalizeSageLedger } from './services/ledgerService.js';
 import { parseExcelDate, generateAuditStatementCSV as generateAuditStatementService } from './services/auditService.js';
-import { buildStandardEmail, buildAuditFindingEmail, buildMailtoUrl } from './services/emailService.js';
+import { buildStandardEmail, buildAuditFindingEmail, buildMailtoUrl, EXCEL_VIEWING_INSTRUCTIONS } from './services/emailService.js';
 import { buildVendorsAndBrandsCSV, buildAnnualReportCSV, buildBrandVarianceCSV, buildYTDVariancePDFData, generateWorkbookSyncPayload } from './services/exportService.js';
 import { buildDefinitiveBrandMetrics, buildMonthlyReportSummaries, buildBrandAuditData, buildSageAuditData, calculateMonthlyReportData } from './services/reportService.js';
 import { buildTrackerSyncPayloads, buildGridImportPayloads, buildBrandImportPayloads } from './services/importService.js';
@@ -1169,7 +1169,7 @@ createApp({
             const creditsCount = brand?.credits ? brand.credits.length : 0;
 
             emailDraftSubject.value = `Promo Credits Generated - ${reportMonth} 2026 - ${vendorName} - ${storeName}`;
-            emailDraftBody.value = `Hello ${vendorName} Team,\n\nPlease find the promotional credits generated for ${storeName} for the period of ${reportMonth} 2026.\n\nTotal Promo Credits Generated (${reportMonth}): ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(brandTotal)}\nTotal Qualifying Items: ${creditsCount}\n\nPlease review the attached summary and let us know when we can expect a credit memo or offset applied to our upcoming inventory invoices for these generated credits.\n\n-Accounting Specialist Nicholas Grace RREDCO`;
+            emailDraftBody.value = `Hello ${vendorName} Team,\n\nPlease find the promotional credits generated for ${storeName} for the period of ${reportMonth} 2026.\n\nTotal Promo Credits Generated (${reportMonth}): ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(brandTotal)}\nTotal Qualifying Items: ${creditsCount}\n\nPlease review the attached summary and let us know when we can expect a credit memo or offset applied to our upcoming inventory invoices for these generated credits.\n\n-Accounting Specialist Nicholas Grace RREDCO\n\n---\n\n${EXCEL_VIEWING_INSTRUCTIONS}`;
             showEmailDraftModal.value = true;
         };
         const scrollMonths = () => {}; 
