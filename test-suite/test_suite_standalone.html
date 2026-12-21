@@ -1086,7 +1086,7 @@ No statement entries found. Fast load data below.
                             <div class="mt-2 text-2xl font-bold text-blue-700 ca-tabular-nums font-mono">{{ caFormatCurrency(caKpis.sumTotalApplied) }}</div>
                             <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 ca-tabular-nums">
                                 <span>Primary Inv: <strong class="text-slate-700">{{ caFormatCurrency(caKpis.sumPrimary) }}</strong></span>
-                                <span>2nd/Overflow: <strong class="text-slate-700">{{ caFormatCurrency(caKpis.sumSecondary) }}</strong></span>
+                                <span>Remainder: <strong class="text-slate-700">{{ caFormatCurrency(caKpis.sumSecondary) }}</strong></span>
                             </div>
                         </div>
                         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
@@ -1125,9 +1125,9 @@ No statement entries found. Fast load data below.
                             <span>→</span>
                             <span class="px-2 py-0.5 bg-white rounded border border-slate-200 font-mono text-blue-700">− Col E (Primary Inv $) = Col F (Remaining)</span>
                             <span>→</span>
-                            <span class="px-2 py-0.5 bg-white rounded border border-slate-200 font-mono text-indigo-700">− Col G (2nd/Overflow Inv $) = Col H (EOM Carry-Over)</span>
+                            <span class="px-2 py-0.5 bg-white rounded border border-slate-200 font-mono text-indigo-700">− Col G (Remainder Credits Applied) = Col H (EOM Carry-Over)</span>
                         </div>
-                        <div class="text-slate-500">Tip: Edit inline or click <strong class="text-slate-700">Email &amp; Splits</strong> to log rep threads &amp; copy summary.</div>
+                        <div class="text-slate-500">Tip: Click <strong class="text-indigo-700">Apply Remainder Credits</strong> in Col G to split across invoices, or <strong class="text-slate-700">Email &amp; Splits</strong> for rep threads.</div>
                     </div>
 
                     <!-- Main Financial Reconciliation Table -->
@@ -1144,7 +1144,7 @@ No statement entries found. Fast load data below.
                                         <th class="py-3 px-2.5 text-right w-[150px]"><div class="flex flex-col items-end"><span>D. Promo Credits 🔒</span><span class="text-[10px] font-normal text-emerald-700 normal-case">Report Gen (Locked) + Pool</span></div></th>
                                         <th class="py-3 px-3 bg-blue-50/50 border-l border-slate-200 w-[225px]"><div class="flex items-center justify-between"><span>E. Invoice Applied To</span><span class="text-[10px] font-normal text-blue-600 normal-case">Primary Inv # &amp; $</span></div></th>
                                         <th class="py-3 px-2.5 text-right bg-slate-50/80 border-x border-slate-200 w-[130px]"><div class="flex flex-col items-end"><span>F. Remaining Bal</span><span class="text-[10px] font-normal text-slate-400 normal-case">Auto: Pool − Col E</span></div></th>
-                                        <th class="py-3 px-3 bg-indigo-50/40 w-[235px]"><div class="flex items-center justify-between"><span>G. Remaining Inv Applied</span><span class="text-[10px] font-normal text-indigo-600 normal-case">2nd/Overflow Inv # &amp; $</span></div></th>
+                                        <th class="py-3 px-3 bg-indigo-50/40 w-[235px]"><div class="flex items-center justify-between"><span>G. Remainder Credits Applied</span><span class="text-[10px] font-normal text-indigo-600 normal-case">Click to apply &amp; split</span></div></th>
                                         <th class="py-3 px-3 text-right bg-slate-50/80 border-x border-slate-200 w-[160px]"><div class="flex flex-col items-end"><span>H. EOM Carry-Over</span><span class="text-[10px] font-normal text-slate-400 normal-case">Rolls to next mo</span></div></th>
                                         <th class="py-3 px-3 w-[195px]"><div class="flex flex-col"><span>Rep Email &amp; Actions</span><span class="text-[10px] font-normal text-slate-400 normal-case">Status, Notes &amp; Copy</span></div></th>
                                     </tr>
@@ -1208,29 +1208,31 @@ No statement entries found. Fast load data below.
                                             </div>
                                         </td>
                                         <td class="py-3 px-3 bg-indigo-50/25">
-                                            <div v-if="rec.secondarySplits && rec.secondarySplits.length > 0" class="bg-white border border-indigo-200 rounded-md p-2 space-y-1">
-                                                <div class="flex items-center justify-between">
-                                                    <span class="text-[10px] font-semibold text-indigo-700">{{ rec.secondarySplits.length }} Split Invoices</span>
-                                                    <button @click="caOpenDrawer(rec.id)" class="text-[10px] font-semibold text-indigo-600 hover:underline">Edit Splits</button>
+                                            <div v-if="caGetRemainderEntries(rec).length > 0" class="bg-white border border-indigo-200 rounded-lg p-2 space-y-1.5 shadow-sm">
+                                                <div class="flex items-center justify-between gap-1">
+                                                    <span class="text-[10px] font-semibold text-indigo-700">{{ caGetRemainderEntries(rec).length }} Remainder {{ caGetRemainderEntries(rec).length === 1 ? 'Invoice' : 'Invoices' }}</span>
+                                                    <span class="font-mono font-bold text-xs text-indigo-800">{{ caFormatCurrency(caComputeRowMetrics(rec).secondaryApplied) }}</span>
                                                 </div>
-                                                <div class="font-mono text-[11px] text-slate-700 truncate" :title="caComputeRowMetrics(rec).secondaryInvoiceDisplay">
-                                                    {{ caComputeRowMetrics(rec).secondaryInvoiceDisplay || 'No Inv #s' }}
-                                                </div>
-                                                <div class="text-right font-mono font-bold text-xs text-indigo-800">{{ caFormatCurrency(caComputeRowMetrics(rec).secondaryApplied) }}</div>
-                                            </div>
-                                            <div v-else>
-                                                <div class="flex items-center gap-1.5">
-                                                    <input type="text" placeholder="2nd Inv # (if leftover applied)" v-model="rec.secondaryInvoice" @change="caSaveState()" class="ca-ledger-input w-full font-mono text-xs bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-900 placeholder:text-slate-400" />
-                                                </div>
-                                                <div class="mt-1.5 flex items-center gap-1.5">
-                                                    <div class="relative flex-1">
-                                                        <span class="absolute left-2 top-1/2 -translate-y-1/2 text-indigo-500 font-mono text-[11px]">$</span>
-                                                        <input type="number" step="0.01" :value="caComputeRowMetrics(rec).secondaryApplied.toFixed(2)" @change="caUpdateNumericField(rec, 'secondaryApplied', $event.target.value)" class="ca-ledger-input ca-no-spin w-full text-right font-mono ca-tabular-nums text-xs bg-white border border-indigo-200 rounded-md pl-5 pr-2 py-1 text-indigo-900 font-semibold" />
+                                                <div class="space-y-0.5 max-h-16 overflow-y-auto">
+                                                    <div v-for="(sp, spIdx) in caGetRemainderEntries(rec)" :key="spIdx" class="flex items-center justify-between text-[10px] font-mono text-slate-600">
+                                                        <span class="truncate max-w-[115px]">{{ sp.invoice || '(Pending Inv #)' }}</span>
+                                                        <span class="font-semibold text-slate-800">{{ caFormatCurrency(sp.amount) }}</span>
                                                     </div>
-                                                    <button @click="caZeroBalanceOnSecondary(rec)" :disabled="caComputeRowMetrics(rec).remainingAfterPrimary <= 0" class="shrink-0 px-2 py-1 rounded-md text-[10px] font-semibold transition" :class="caComputeRowMetrics(rec).remainingAfterPrimary > 0 ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm' : 'bg-slate-200 text-slate-400 cursor-not-allowed'" title="Apply exact Remaining Balance to 2nd invoice">Zero Bal</button>
                                                 </div>
-                                                <div class="mt-1 text-right">
-                                                    <button @click="caOpenDrawer(rec.id)" class="text-[10px] text-indigo-600 hover:text-indigo-800 font-medium">+ Split across 3+ invoices</button>
+                                                <button @click="caOpenRemainderModal(rec)" class="w-full py-1 px-2 rounded-md text-[10px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">
+                                                    Manage / Add Remainder
+                                                </button>
+                                            </div>
+                                            <div v-else class="flex flex-col gap-1.5">
+                                                <div class="text-[11px] font-mono text-slate-500 flex items-center justify-between">
+                                                    <span>Applied:</span>
+                                                    <span class="font-semibold text-slate-700">$0.00</span>
+                                                </div>
+                                                <button @click="caOpenRemainderModal(rec)" :disabled="caComputeRowMetrics(rec).remainingAfterPrimary <= 0" class="w-full py-1.5 px-2.5 rounded-md text-[11px] font-semibold transition" :class="caComputeRowMetrics(rec).remainingAfterPrimary > 0 ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm' : 'bg-slate-200 text-slate-400 cursor-not-allowed'" :title="caComputeRowMetrics(rec).remainingAfterPrimary > 0 ? 'Open pop-up to apply remainder credits to 1 or more invoices' : 'No remaining balance after Primary Invoice'">
+                                                    Apply Remainder Credits
+                                                </button>
+                                                <div class="text-[10px] text-slate-400 text-center">
+                                                    {{ caComputeRowMetrics(rec).remainingAfterPrimary > 0 ? (caFormatCurrency(caComputeRowMetrics(rec).remainingAfterPrimary) + ' available to apply') : 'No remainder left' }}
                                                 </div>
                                             </div>
                                         </td>
@@ -1280,7 +1282,7 @@ No statement entries found. Fast load data below.
                                         </td>
                                         <td class="py-3 px-2.5 text-right ca-tabular-nums text-slate-200 border-x border-slate-800">{{ caFormatCurrency(caKpis.sumRemainingAfterPrimary) }}</td>
                                         <td class="py-3 px-3 text-right ca-tabular-nums text-indigo-300">
-                                            <div class="text-[10px] font-sans text-slate-400">2nd/Overflow Applied</div>
+                                            <div class="text-[10px] font-sans text-slate-400">Remainder Applied</div>
                                             <div class="font-bold">{{ caFormatCurrency(caKpis.sumSecondary) }}</div>
                                         </td>
                                         <td class="py-3 px-3 text-right ca-tabular-nums font-bold text-amber-300 border-x border-slate-800 text-sm">{{ caFormatCurrency(caKpis.sumEomCarry) }}</td>
@@ -1365,25 +1367,20 @@ No statement entries found. Fast load data below.
                             <div class="flex items-start justify-between gap-2">
                                 <div>
                                     <h3 class="text-xs font-semibold text-indigo-950 flex items-center gap-1.5">
-                                        <span>Column G: Secondary / Overflow Invoice Splits</span>
-                                        <span class="px-1.5 py-0.5 text-[10px] rounded bg-indigo-100 text-indigo-700 font-mono">{{ (caActiveDrawerRec.secondarySplits || []).length }} splits</span>
+                                        <span>Column G: Remainder Credits Applied to Invoice</span>
+                                        <span class="px-1.5 py-0.5 text-[10px] rounded bg-indigo-100 text-indigo-700 font-mono">{{ caGetRemainderEntries(caActiveDrawerRec).length }} {{ caGetRemainderEntries(caActiveDrawerRec).length === 1 ? 'invoice' : 'invoices' }}</span>
                                     </h3>
-                                    <p class="text-[11px] text-slate-600 mt-0.5">Remaining after Primary (<span class="font-mono font-semibold text-slate-800">{{ caFormatCurrency(caComputeRowMetrics(caActiveDrawerRec).remainingAfterPrimary) }}</span>). Itemize multiple overflow invoices below to auto-sum Column G.</p>
+                                    <p class="text-[11px] text-slate-600 mt-0.5">Starting Remainder after Primary (<span class="font-mono font-semibold text-slate-800">{{ caFormatCurrency(caComputeRowMetrics(caActiveDrawerRec).remainingAfterPrimary) }}</span>). Each subsequent invoice is capped at the remaining carry-over from the previous invoice.</p>
                                 </div>
-                                <button @click="caAddOverflowSplitRow(caActiveDrawerRec)" class="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">+ Add Split Invoice</button>
+                                <button @click="caOpenRemainderModal(caActiveDrawerRec)" class="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition">Manage Splits</button>
                             </div>
-                            <div class="space-y-2">
-                                <div v-if="!caActiveDrawerRec.secondarySplits || caActiveDrawerRec.secondarySplits.length === 0" class="text-[11px] text-slate-500 bg-white/80 rounded-lg px-3 py-2.5 border border-indigo-100">
-                                    Using single Column G invoice field ({{ caActiveDrawerRec.secondaryInvoice ? caActiveDrawerRec.secondaryInvoice + ': ' : '' }}{{ caFormatCurrency(caComputeRowMetrics(caActiveDrawerRec).secondaryApplied) }}). Click <strong>+ Add Split Invoice</strong> to split across 2+ overflow invoices.
+                            <div class="space-y-1.5">
+                                <div v-if="caGetRemainderEntries(caActiveDrawerRec).length === 0" class="text-[11px] text-slate-500 bg-white/80 rounded-lg px-3 py-2.5 border border-indigo-100">
+                                    No remainder credits applied yet. Click <strong>Manage Splits</strong> to apply remainder credits across one or more invoices.
                                 </div>
-                                <div v-else v-for="(sp, idx) in caActiveDrawerRec.secondarySplits" :key="idx" class="flex items-center gap-2 bg-white p-2 rounded-lg border border-indigo-200">
-                                    <span class="text-[10px] font-mono font-semibold text-indigo-600 w-5">#{{ idx + 2 }}</span>
-                                    <input type="text" placeholder="Invoice # (e.g. INV-8902)" v-model="sp.invoice" @change="caSyncSplitsToRecord(caActiveDrawerRec)" class="flex-1 px-2.5 py-1 text-xs font-mono rounded border border-slate-200" />
-                                    <div class="relative w-32">
-                                        <span class="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-[11px]">$</span>
-                                        <input type="number" step="0.01" :value="caRoundCents(sp.amount).toFixed(2)" @change="caUpdateOverflowSplitAmount(caActiveDrawerRec, idx, $event.target.value)" class="w-full text-right pl-5 pr-2 py-1 text-xs font-mono rounded border border-slate-200 ca-no-spin" />
-                                    </div>
-                                    <button @click="caRemoveOverflowSplit(caActiveDrawerRec, idx)" class="p-1 text-slate-400 hover:text-rose-600" title="Remove split">✕</button>
+                                <div v-else v-for="(sp, idx) in caGetRemainderEntries(caActiveDrawerRec)" :key="idx" class="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-indigo-200 text-xs font-mono">
+                                    <span class="text-indigo-700 font-semibold">#{{ idx + 1 }} • {{ sp.invoice || '(Pending Inv #)' }}</span>
+                                    <span class="font-bold text-slate-900">{{ caFormatCurrency(sp.amount) }}</span>
                                 </div>
                             </div>
                         </div>
@@ -1469,6 +1466,72 @@ No statement entries found. Fast load data below.
                         </form>
                     </div>
                 </div>
+                <!-- Modal: Remainder Credits Applied to Invoice (Pop-Up Split Builder with Carry-Over Caps) -->
+                <div v-if="caRemainderModalRec" @click.self="caCloseRemainderModal()" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+                    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+                        <div class="px-5 py-4 bg-indigo-950 text-white flex items-start justify-between gap-3">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded text-[11px] font-mono bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">{{ caFormatMonthLabel(caRemainderModalRec.currentMonth) }}</span>
+                                    <h3 class="text-sm font-semibold">Remainder Credits Applied to Invoice — {{ caRemainderModalRec.brand }}</h3>
+                                </div>
+                                <p class="text-[11px] text-indigo-200/80 mt-0.5">Apply leftover credits across one or more invoices. Each subsequent entry is strictly capped at the remaining carry-over from the previous invoice.</p>
+                            </div>
+                            <button @click="caCloseRemainderModal()" class="text-indigo-200 hover:text-white text-sm px-1">✕</button>
+                        </div>
+                        <div class="p-5 overflow-y-auto space-y-4 text-xs">
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                <div class="bg-white p-2 rounded-lg border border-slate-200"><div class="text-[10px] text-slate-500 uppercase font-semibold">Total Pool</div><div class="text-sm font-bold font-mono text-slate-900">{{ caFormatCurrency(caComputeRowMetrics(caRemainderModalRec).totalPool) }}</div></div>
+                                <div class="bg-white p-2 rounded-lg border border-slate-200"><div class="text-[10px] text-blue-600 uppercase font-semibold">Col E: Primary ({{ caRemainderModalRec.primaryInvoice || 'None' }})</div><div class="text-sm font-bold font-mono text-blue-700">{{ caFormatCurrency(caComputeRowMetrics(caRemainderModalRec).primaryApplied) }}</div></div>
+                                <div class="bg-white p-2 rounded-lg border border-indigo-200"><div class="text-[10px] text-indigo-600 uppercase font-semibold">Starting Remainder (Col F)</div><div class="text-sm font-bold font-mono text-indigo-800">{{ caFormatCurrency(caComputeRowMetrics(caRemainderModalRec).remainingAfterPrimary) }}</div></div>
+                                <div class="bg-white p-2 rounded-lg border border-amber-200"><div class="text-[10px] text-amber-700 uppercase font-semibold">Unapplied EOM (Col H)</div><div class="text-sm font-bold font-mono" :class="Math.abs(caComputeRowMetrics(caRemainderModalRec).eomCarryOver) < 0.005 ? 'text-emerald-700' : 'text-amber-700'">{{ caFormatCurrency(caComputeRowMetrics(caRemainderModalRec).eomCarryOver) }}</div></div>
+                            </div>
+                            <div class="space-y-2.5">
+                                <div v-if="!caRemainderModalRec.secondarySplits || caRemainderModalRec.secondarySplits.length === 0" class="text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-slate-500">
+                                    No remainder invoice entries yet. Click <strong>+ Add Remainder Invoice</strong> below to apply up to {{ caFormatCurrency(Math.max(0, caComputeRowMetrics(caRemainderModalRec).remainingAfterPrimary)) }}.
+                                </div>
+                                <div v-for="(sp, idx) in (caRemainderModalRec.secondarySplits || [])" :key="idx" class="bg-indigo-50/40 border border-indigo-200 rounded-xl p-3 space-y-2">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[11px] font-bold text-indigo-900">Remainder Invoice #{{ idx + 1 }}</span>
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-[11px] font-mono text-slate-600">
+                                                Carry-Over Available from {{ idx === 0 ? 'Primary' : ('Remainder #' + idx) }}:
+                                                <strong class="text-indigo-800">{{ caFormatCurrency(caGetCarryOverBeforeSplit(caRemainderModalRec, idx)) }}</strong>
+                                            </span>
+                                            <button @click="caRemoveRemainderSplit(caRemainderModalRec, idx)" class="text-slate-400 hover:text-rose-600 px-1" title="Remove entry">✕</button>
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                                        <input type="text" placeholder="Invoice # (e.g. INV-8902)" v-model="sp.invoice" @change="caSyncSplitsToRecord(caRemainderModalRec)" class="flex-1 min-w-[160px] px-3 py-1.5 text-xs font-mono bg-white rounded-lg border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+                                        <div class="relative w-36">
+                                            <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-indigo-500 font-mono text-xs">$</span>
+                                            <input type="number" step="0.01" min="0" :max="caGetCarryOverBeforeSplit(caRemainderModalRec, idx)" :value="caRoundCents(sp.amount).toFixed(2)" @change="caUpdateRemainderSplitAmount(caRemainderModalRec, idx, $event.target.value, $event.target)" class="w-full text-right pl-6 pr-2.5 py-1.5 text-xs font-mono font-semibold bg-white rounded-lg border border-indigo-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none ca-no-spin" />
+                                        </div>
+                                        <button @click="caApplyExactCarryOverToSplit(caRemainderModalRec, idx)" :disabled="caGetCarryOverBeforeSplit(caRemainderModalRec, idx) <= 0" class="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition" :class="caGetCarryOverBeforeSplit(caRemainderModalRec, idx) > 0 ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm' : 'bg-slate-200 text-slate-400 cursor-not-allowed'">
+                                            Apply {{ caFormatCurrency(caGetCarryOverBeforeSplit(caRemainderModalRec, idx)) }}
+                                        </button>
+                                    </div>
+                                    <div class="text-[11px] flex items-center justify-between text-slate-500">
+                                        <span>Max allowed: <strong class="font-mono text-slate-700">{{ caFormatCurrency(caGetCarryOverBeforeSplit(caRemainderModalRec, idx)) }}</strong></span>
+                                        <span>Remaining Carry-Over after this invoice: <strong class="font-mono" :class="caGetCarryOverAfterSplit(caRemainderModalRec, idx) > 0 ? 'text-amber-700' : 'text-emerald-700'">{{ caFormatCurrency(caGetCarryOverAfterSplit(caRemainderModalRec, idx)) }}</strong></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center justify-between pt-1">
+                                <button @click="caAddRemainderSplitRow(caRemainderModalRec)" :disabled="caComputeRowMetrics(caRemainderModalRec).eomCarryOver <= 0.004" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition" :class="caComputeRowMetrics(caRemainderModalRec).eomCarryOver > 0.004 ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm' : 'bg-slate-200 text-slate-400 cursor-not-allowed'">
+                                    + Add Remainder Invoice ({{ caFormatCurrency(Math.max(0, caComputeRowMetrics(caRemainderModalRec).eomCarryOver)) }} left)
+                                </button>
+                                <span v-if="caComputeRowMetrics(caRemainderModalRec).eomCarryOver <= 0.004" class="text-[11px] font-semibold text-emerald-700">✓ Remaining carry-over fully applied ($0.00 left)</span>
+                            </div>
+                        </div>
+                        <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+                            <span class="text-xs text-slate-600">Col G Total Applied: <strong class="font-mono text-indigo-800">{{ caFormatCurrency(caComputeRowMetrics(caRemainderModalRec).secondaryApplied) }}</strong></span>
+                            <button @click="caCloseRemainderModal()" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition">Save &amp; Close</button>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Modal: Roll Month Over to Next Month -->
                 <div v-if="caShowRollOverModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
                     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
@@ -5527,6 +5590,7 @@ doc.save(`Variance_Report_${activeSite.value.replace(/\s+/g, '_')}_${activeMonth
             const caSearchQuery = ref('');
             const caShowDataMenu = ref(false);
             const caActiveDrawerId = ref(null);
+            const caRemainderModalId = ref(null);
             const caNewNoteText = ref('');
             const caShowNewBrandModal = ref(false);
             const caNewBrandForm = ref({ brand: '', currentMonth: '2026-12', site: 'Red Bluff', repName: '', repEmail: '', prevCarryOver: 0, promoGenerated: 0, primaryInvoice: '', primaryApplied: 0, initialNote: '' });
@@ -5728,6 +5792,7 @@ doc.save(`Variance_Report_${activeSite.value.replace(/\s+/g, '_')}_${activeMonth
                 return { sumPrevCarry, sumNewPromo, sumPool, sumPrimary, sumSecondary, sumTotalApplied, sumRemainingAfterPrimary, sumEomCarry, countZeroed, countCarry, countOverApplied, countPendingRep, countConfirmed, utilPct };
             });
             const caActiveDrawerRec = computed(() => caRecords.value.find(r => r.id === caActiveDrawerId.value) || null);
+            const caRemainderModalRec = computed(() => caRecords.value.find(r => r.id === caRemainderModalId.value) || null);
             const caRollPreview = computed(() => {
                 const rows = caRecords.value.filter(r => r.currentMonth === caRollSourceMonth.value);
                 let totalCarry = 0, positiveCount = 0;
@@ -5743,23 +5808,29 @@ doc.save(`Variance_Report_${activeSite.value.replace(/\s+/g, '_')}_${activeMonth
                 if (status === 'Carried Over') return 'bg-amber-50 text-amber-900 border-amber-200';
                 return 'bg-slate-100 text-slate-700 border-slate-200';
             };
-            const caUpdateNumericField = (rec, field, rawVal) => { rec[field] = caRoundCents(rawVal); caSaveState(); };
+            const caUpdateNumericField = (rec, field, rawVal) => {
+                rec[field] = caRoundCents(rawVal);
+                if (field === 'prevCarryOver' || field === 'primaryApplied') caRevalidateRemainderSplits(rec);
+                caSaveState();
+            };
             const caOnMonthCellChange = (rec) => {
                 if (rec.currentMonth && !caCustomMonths.value.includes(rec.currentMonth)) caCustomMonths.value.push(rec.currentMonth);
                 caSaveState();
             };
             const caApplyFullPoolToPrimary = (rec) => {
                 const m = caComputeRowMetrics(rec);
-                rec.primaryApplied = m.totalPool; rec.secondaryApplied = 0; rec.secondarySplits = [];
+                rec.primaryApplied = m.totalPool; rec.secondaryApplied = 0; rec.secondaryInvoice = ''; rec.secondarySplits = [];
                 caSaveState(); caShowToast(`Applied full ${caFormatCurrency(m.totalPool)} pool to Primary Invoice for ${rec.brand}.`);
             };
-            const caZeroBalanceOnSecondary = (rec) => {
-                const m = caComputeRowMetrics(rec);
-                if (m.remainingAfterPrimary <= 0) return;
-                rec.secondarySplits = []; rec.secondaryApplied = m.remainingAfterPrimary;
-                caSaveState(); caShowToast(`Applied ${caFormatCurrency(m.remainingAfterPrimary)} to 2nd invoice to zero out ${rec.brand}.`);
-            };
             const caOpenDrawer = (id) => { caActiveDrawerId.value = id; caNewNoteText.value = ''; };
+            const caGetRemainderEntries = (rec) => {
+                if (!rec) return [];
+                if (Array.isArray(rec.secondarySplits) && rec.secondarySplits.length > 0) return rec.secondarySplits;
+                if ((rec.secondaryInvoice && rec.secondaryInvoice.trim()) || caRoundCents(rec.secondaryApplied) > 0) {
+                    return [{ invoice: rec.secondaryInvoice || '', amount: caRoundCents(rec.secondaryApplied) }];
+                }
+                return [];
+            };
             const caSyncSplitsToRecord = (rec) => {
                 if (Array.isArray(rec.secondarySplits) && rec.secondarySplits.length > 0) {
                     rec.secondaryApplied = caRoundCents(rec.secondarySplits.reduce((s, item) => s + caRoundCents(item.amount), 0));
@@ -5767,21 +5838,90 @@ doc.save(`Variance_Report_${activeSite.value.replace(/\s+/g, '_')}_${activeMonth
                 } else { rec.secondaryApplied = 0; rec.secondaryInvoice = ''; }
                 caSaveState();
             };
-            const caAddOverflowSplitRow = (rec) => {
+            const caRevalidateRemainderSplits = (rec) => {
+                if (!rec || !Array.isArray(rec.secondarySplits) || rec.secondarySplits.length === 0) return;
+                const prevCarry = caRoundCents(rec.prevCarryOver);
+                const liveInfo = caGetLiveReportGeneratedDetail(rec.brand, rec.currentMonth, rec.site || activeSite.value);
+                const promoGen = liveInfo.hasLoadedMonthData ? caRoundCents(liveInfo.generatedTotal) : caRoundCents(rec.promoGenerated);
+                const baseRemaining = caRoundCents(Math.max(0, (prevCarry + promoGen) - caRoundCents(rec.primaryApplied)));
+                let running = 0;
+                rec.secondarySplits.forEach(sp => {
+                    const avail = caRoundCents(Math.max(0, baseRemaining - running));
+                    const amt = Math.min(Math.max(0, caRoundCents(sp.amount)), avail);
+                    sp.amount = amt;
+                    running = caRoundCents(running + amt);
+                });
+                caSyncSplitsToRecord(rec);
+            };
+            const caGetCarryOverBeforeSplit = (rec, idx) => {
+                if (!rec) return 0;
+                const base = caComputeRowMetrics(rec).remainingAfterPrimary;
+                const splits = Array.isArray(rec.secondarySplits) ? rec.secondarySplits : [];
+                const prior = splits.slice(0, idx).reduce((s, item) => s + caRoundCents(item.amount), 0);
+                return caRoundCents(Math.max(0, base - prior));
+            };
+            const caGetCarryOverAfterSplit = (rec, idx) => {
+                if (!rec || !Array.isArray(rec.secondarySplits) || !rec.secondarySplits[idx]) return 0;
+                const before = caGetCarryOverBeforeSplit(rec, idx);
+                return caRoundCents(Math.max(0, before - caRoundCents(rec.secondarySplits[idx].amount)));
+            };
+            const caOpenRemainderModal = (rec) => {
+                if (!rec) return;
                 if (!Array.isArray(rec.secondarySplits)) rec.secondarySplits = [];
-                if (rec.secondarySplits.length === 0 && (rec.secondaryInvoice || rec.secondaryApplied > 0)) {
+                if (rec.secondarySplits.length === 0 && ((rec.secondaryInvoice && rec.secondaryInvoice.trim()) || caRoundCents(rec.secondaryApplied) > 0)) {
                     rec.secondarySplits.push({ invoice: rec.secondaryInvoice || '', amount: caRoundCents(rec.secondaryApplied) });
                 }
+                caRevalidateRemainderSplits(rec);
+                if (rec.secondarySplits.length === 0 && caComputeRowMetrics(rec).remainingAfterPrimary > 0) {
+                    rec.secondarySplits.push({ invoice: '', amount: 0 });
+                    caSyncSplitsToRecord(rec);
+                }
+                caRemainderModalId.value = rec.id;
+            };
+            const caCloseRemainderModal = () => {
+                if (caRemainderModalRec.value) {
+                    caRemainderModalRec.value.secondarySplits = (caRemainderModalRec.value.secondarySplits || []).filter(
+                        sp => (sp.invoice && sp.invoice.trim() !== '') || caRoundCents(sp.amount) > 0
+                    );
+                    caSyncSplitsToRecord(caRemainderModalRec.value);
+                }
+                caRemainderModalId.value = null;
+            };
+            const caAddRemainderSplitRow = (rec) => {
+                if (!rec) return;
+                if (!Array.isArray(rec.secondarySplits)) rec.secondarySplits = [];
                 const m = caComputeRowMetrics(rec);
-                rec.secondarySplits.push({ invoice: '', amount: m.eomCarryOver > 0 ? m.eomCarryOver : 0 });
+                if (m.eomCarryOver <= 0.004) {
+                    caShowToast('No remaining carry-over left to allocate.', 'error');
+                    return;
+                }
+                rec.secondarySplits.push({ invoice: '', amount: caRoundCents(m.eomCarryOver) });
                 caSyncSplitsToRecord(rec);
             };
-            const caUpdateOverflowSplitAmount = (rec, idx, val) => {
-                if (!rec.secondarySplits || !rec.secondarySplits[idx]) return;
-                rec.secondarySplits[idx].amount = caRoundCents(val);
-                caSyncSplitsToRecord(rec);
+            const caUpdateRemainderSplitAmount = (rec, idx, rawVal, inputEl = null) => {
+                if (!rec || !Array.isArray(rec.secondarySplits) || !rec.secondarySplits[idx]) return;
+                const maxAllowed = caGetCarryOverBeforeSplit(rec, idx);
+                let parsed = Math.max(0, caRoundCents(rawVal));
+                if (parsed > maxAllowed) {
+                    parsed = maxAllowed;
+                    caShowToast(`Capped at ${caFormatCurrency(maxAllowed)} — cannot exceed remaining carry-over from previous invoice.`, 'error');
+                }
+                rec.secondarySplits[idx].amount = parsed;
+                if (inputEl) inputEl.value = parsed.toFixed(2);
+                caRevalidateRemainderSplits(rec);
             };
-            const caRemoveOverflowSplit = (rec, idx) => { rec.secondarySplits.splice(idx, 1); caSyncSplitsToRecord(rec); };
+            const caApplyExactCarryOverToSplit = (rec, idx) => {
+                if (!rec || !Array.isArray(rec.secondarySplits) || !rec.secondarySplits[idx]) return;
+                const maxAllowed = caGetCarryOverBeforeSplit(rec, idx);
+                rec.secondarySplits[idx].amount = maxAllowed;
+                caRevalidateRemainderSplits(rec);
+            };
+            const caRemoveRemainderSplit = (rec, idx) => {
+                if (!rec || !Array.isArray(rec.secondarySplits)) return;
+                rec.secondarySplits.splice(idx, 1);
+                caRevalidateRemainderSplits(rec);
+                if (rec.secondarySplits.length === 0) caSyncSplitsToRecord(rec);
+            };
             const caBuildRepEmailSummaryText = (rec) => {
                 const m = caComputeRowMetrics(rec);
                 const greeting = rec.repName ? rec.repName.trim().split(' ')[0] : `${rec.brand} Team`;
@@ -5794,9 +5934,9 @@ doc.save(`Variance_Report_${activeSite.value.replace(/\s+/g, '_')}_${activeMonth
                 else lines.push('1) Primary Invoice: $0.00 applied (Please confirm which invoice # to apply against)');
                 lines.push(`   -> Remaining Balance after Primary Invoice: ${caFormatCurrency(m.remainingAfterPrimary)}`);
                 if (Array.isArray(rec.secondarySplits) && rec.secondarySplits.length > 0) {
-                    rec.secondarySplits.forEach((sp, idx) => lines.push(`${idx + 2}) Overflow Invoice ${sp.invoice || '(Pending Inv #)'}: ${caFormatCurrency(sp.amount)} applied`));
+                    rec.secondarySplits.forEach((sp, idx) => lines.push(`${idx + 2}) Remainder Invoice ${sp.invoice || '(Pending Inv #)'}: ${caFormatCurrency(sp.amount)} applied`));
                 } else if (m.secondaryApplied > 0 || rec.secondaryInvoice) {
-                    lines.push(`2) Secondary Invoice ${rec.secondaryInvoice || '(Pending Inv #)'}: ${caFormatCurrency(m.secondaryApplied)} applied`);
+                    lines.push(`2) Remainder Invoice ${rec.secondaryInvoice || '(Pending Inv #)'}: ${caFormatCurrency(m.secondaryApplied)} applied`);
                 }
                 lines.push('');
                 if (Math.abs(m.eomCarryOver) < 0.005) lines.push(`End-of-Month Status: $0.00 Remaining — Full promo credit balance is ZEROED OUT for ${mo}.`);
@@ -6027,6 +6167,7 @@ doc.save(`Variance_Report_${activeSite.value.replace(/\s+/g, '_')}_${activeMonth
                     if (feed.monthsWithData.has(`${site}|||${r.currentMonth}`)) {
                         const live = caGetLiveReportGeneratedDetail(r.brand, r.currentMonth, site);
                         r.promoGenerated = live.generatedTotal;
+                        caRevalidateRemainderSplits(r);
                     }
                 });
                 if (targetYyyyMm !== 'ALL' && !caCustomMonths.value.includes(targetYyyyMm)) caCustomMonths.value.push(targetYyyyMm);
@@ -6199,14 +6340,15 @@ chartCanvas, selectedLedgerVendor,
                 toggleSundialBrand, toggleSundialPromo, setAllSundialCollapse,
                 exportSundialAuditXLSX, exportSundialAuditCSVFile,
                 caRecords, caSelectedMonth, caSiteFilter, caStatusFilter, caBalanceFilter, caSearchQuery,
-                caShowDataMenu, caActiveDrawerId, caActiveDrawerRec, caNewNoteText,
+                caShowDataMenu, caActiveDrawerId, caActiveDrawerRec, caRemainderModalId, caRemainderModalRec, caNewNoteText,
                 caShowNewBrandModal, caNewBrandForm, caShowRollOverModal, caRollSourceMonth, caRollTargetMonth,
                 caRollIncludeZeroBrands, caRollPreview, caCustomDialog, caToasts,
                 caAllKnownMonths, caFilteredRecords, caKpis,
                 caRoundCents, caComputeRowMetrics, caFormatCurrency, caFormatMonthLabel, caGetNextMonthString,
                 caGetStatusStyle, caSaveState, caUpdateNumericField, caOnMonthCellChange,
-                caApplyFullPoolToPrimary, caZeroBalanceOnSecondary, caOpenDrawer,
-                caAddOverflowSplitRow, caUpdateOverflowSplitAmount, caRemoveOverflowSplit, caSyncSplitsToRecord,
+                caApplyFullPoolToPrimary, caOpenDrawer, caGetRemainderEntries, caOpenRemainderModal, caCloseRemainderModal,
+                caGetCarryOverBeforeSplit, caGetCarryOverAfterSplit, caAddRemainderSplitRow,
+                caUpdateRemainderSplitAmount, caApplyExactCarryOverToSplit, caRemoveRemainderSplit, caSyncSplitsToRecord,
                 caBuildRepEmailSummaryText, caQuickCopyEmailForRow, caOpenMailtoForRow,
                 caAddCorrespondenceNote, caDeleteCorrespondenceNote, caDeleteDrawerRow,
                 caOpenNewBrandModal, caSubmitNewBrandForm, caOpenRollOverModal, caExecuteMonthRollOver,
