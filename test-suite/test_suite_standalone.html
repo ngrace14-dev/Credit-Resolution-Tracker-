@@ -176,7 +176,7 @@
         </div>
 
         <!-- SHARED GLOBAL FILTERS -->
-        <div v-if="activeTab !== 'Logs' && activeTab !== 'CreditsApplied'" class="bg-gray-100 px-4 md:px-6 pt-4 pb-2 flex flex-col lg:flex-row justify-between items-center shrink-0 gap-3 z-10 border-b border-gray-200">
+        <div v-if="activeTab !== 'Logs'" class="bg-gray-100 px-4 md:px-6 pt-4 pb-2 flex flex-col lg:flex-row justify-between items-center shrink-0 gap-3 z-10 border-b border-gray-200">
             <div class="flex items-center bg-white rounded-xl shadow-sm border border-gray-300 p-1 w-full lg:flex-1 overflow-hidden relative group">
                 <div id="monthScrollContainer" class="flex overflow-x-auto no-scrollbar gap-1 px-4 w-full scroll-smooth">
                     <button @click="activeMonth = 'All'" :class="activeMonth === 'All' ? 'bg-gray-900 text-emerald-500 font-bold shadow' : 'text-gray-600 hover:bg-gray-100 font-medium'" class="px-4 py-1.5 rounded-lg text-sm transition-all whitespace-nowrap">All Year</button>
@@ -974,9 +974,9 @@ No statement entries found. Fast load data below.
                         </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <button @click="caSyncFromMasterLedger()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm" title="Pull Generated Credits for the selected Store &amp; Month from Master Ledger / POS without overwriting applied invoices">
+                        <button @click="caSyncFromReportGenerator(false)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm" title="Feed Generated Totals for selected Month &amp; Store from Report Generator">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                            Sync Generated ({{ activeSite }})
+                            Feed Report Totals ({{ activeMonth === 'All' ? 'All Year' : activeMonth }} • {{ activeSite }})
                         </button>
                         <button @click="caOpenRollOverModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition shadow-sm" title="Close selected month and carry over remaining balances into next month">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
@@ -1007,13 +1007,13 @@ No statement entries found. Fast load data below.
                                     <input type="file" accept=".json" class="hidden" @change="caImportJSON($event)" />
                                 </label>
                                 <div class="my-1 border-t border-slate-100"></div>
-                                <button @click="caOpenResetModal('samples')" class="w-full text-left px-3 py-2 hover:bg-slate-50 text-slate-600">Load / Reset Sample Scenarios</button>
+                                <button @click="caPopulateMappedBrandsForMonth()" class="w-full text-left px-3 py-2 hover:bg-slate-50 text-emerald-700 font-medium">Load All Mapped Report Brands</button>
                                 <button @click="caOpenResetModal('clear')" class="w-full text-left px-3 py-2 hover:bg-rose-50 text-rose-600 font-medium">Clear All Records (Start Blank)</button>
                             </div>
                         </div>
                         <button @click="caOpenNewBrandModal()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition shadow-sm">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-                            Add Brand Row
+                            Add Mapped Brand
                         </button>
                     </div>
                 </div>
@@ -1024,7 +1024,7 @@ No statement entries found. Fast load data below.
                         <div class="flex flex-wrap items-center gap-2.5 flex-1">
                             <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-lg border border-slate-200">
                                 <label class="text-xs font-semibold text-slate-600 pl-2">Accounting Month:</label>
-                                <select v-model="caSelectedMonth" @change="caSaveState()" class="bg-white text-slate-900 text-xs font-semibold rounded-md px-2.5 py-1.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <select v-model="caSelectedMonth" @change="caOnSelectedMonthChange()" class="bg-white text-slate-900 text-xs font-semibold rounded-md px-2.5 py-1.5 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
                                     <option value="ALL">All Months ({{ caRecords.length }})</option>
                                     <option v-for="m in caAllKnownMonths" :key="m" :value="m">
                                         {{ caFormatMonthLabel(m) }} ({{ caRecords.filter(r => r.currentMonth === m).length }})
@@ -1033,7 +1033,7 @@ No statement entries found. Fast load data below.
                                 <button @click="caPromptAddCustomMonth()" class="px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-white rounded-md transition" title="Add or jump to any YYYY-MM month">+ Month</button>
                             </div>
 
-                            <select v-model="caSiteFilter" class="bg-white text-slate-700 text-xs font-medium rounded-lg px-3 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <select v-model="caSiteFilter" @change="caOnSiteFilterChange()" class="bg-white text-slate-700 text-xs font-medium rounded-lg px-3 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
                                 <option value="ALL">All Stores</option>
                                 <option value="Red Bluff">Red Bluff</option>
                                 <option value="Redding">Redding</option>
@@ -1141,7 +1141,7 @@ No statement entries found. Fast load data below.
                                         </th>
                                         <th class="py-3 px-2.5 w-[115px]"><div class="flex flex-col"><span>C. Month</span><span class="text-[10px] font-normal text-slate-400 normal-case">Period</span></div></th>
                                         <th class="py-3 px-2.5 text-right w-[130px]"><div class="flex flex-col items-end"><span>B. Prev Carry-Over</span><span class="text-[10px] font-normal text-slate-400 normal-case">From prev mo ($)</span></div></th>
-                                        <th class="py-3 px-2.5 text-right w-[140px]"><div class="flex flex-col items-end"><span>D. Promo Credits</span><span class="text-[10px] font-normal text-slate-400 normal-case">Generated ($) + Pool</span></div></th>
+                                        <th class="py-3 px-2.5 text-right w-[150px]"><div class="flex flex-col items-end"><span>D. Promo Credits 🔒</span><span class="text-[10px] font-normal text-emerald-700 normal-case">Report Gen (Locked) + Pool</span></div></th>
                                         <th class="py-3 px-3 bg-blue-50/50 border-l border-slate-200 w-[225px]"><div class="flex items-center justify-between"><span>E. Invoice Applied To</span><span class="text-[10px] font-normal text-blue-600 normal-case">Primary Inv # &amp; $</span></div></th>
                                         <th class="py-3 px-2.5 text-right bg-slate-50/80 border-x border-slate-200 w-[130px]"><div class="flex flex-col items-end"><span>F. Remaining Bal</span><span class="text-[10px] font-normal text-slate-400 normal-case">Auto: Pool − Col E</span></div></th>
                                         <th class="py-3 px-3 bg-indigo-50/40 w-[235px]"><div class="flex items-center justify-between"><span>G. Remaining Inv Applied</span><span class="text-[10px] font-normal text-indigo-600 normal-case">2nd/Overflow Inv # &amp; $</span></div></th>
@@ -1153,12 +1153,13 @@ No statement entries found. Fast load data below.
                                     <tr v-for="rec in caFilteredRecords" :key="rec.id" class="hover:bg-slate-50/90 transition-colors group align-top">
                                         <td class="py-3 px-3 sticky left-0 bg-white group-hover:bg-slate-50 z-10 border-r border-slate-200">
                                             <div class="flex items-center gap-1">
-                                                <input type="text" v-model="rec.brand" @change="caSaveState()" class="ca-ledger-input w-full font-semibold text-slate-900 bg-transparent rounded px-1.5 py-0.5 -ml-1.5 text-xs" title="Edit Brand Name" />
+                                                <input type="text" list="caMappedBrandsList" v-model="rec.brand" @change="caOnBrandChanged(rec)" class="ca-ledger-input w-full font-semibold text-slate-900 bg-transparent rounded px-1.5 py-0.5 -ml-1.5 text-xs" title="Select mapped report-generation brand" />
                                                 <span v-if="rec.site" class="shrink-0 text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-bold uppercase">{{ rec.site === 'Red Bluff' ? 'RB' : (rec.site === 'Redding' ? 'RD' : rec.site) }}</span>
                                             </div>
                                             <div class="flex items-center gap-1 mt-1 text-[11px] text-slate-500">
                                                 <button @click="caOpenDrawer(rec.id)" class="hover:text-blue-600 truncate max-w-[175px] text-left" title="Click to edit Rep contact details">
                                                     <span v-if="rec.repName">{{ rec.repName }}</span>
+                                                    <span v-else-if="rec.repEmail">{{ rec.repEmail }}</span>
                                                     <span v-else class="text-slate-400 italic">+ Add Rep Contact</span>
                                                 </button>
                                             </div>
@@ -1176,10 +1177,10 @@ No statement entries found. Fast load data below.
                                                 <input type="number" step="0.01" :value="caComputeRowMetrics(rec).prevCarry.toFixed(2)" @change="caUpdateNumericField(rec, 'prevCarryOver', $event.target.value)" class="ca-ledger-input ca-no-spin w-full text-right font-mono ca-tabular-nums text-xs bg-slate-50 border border-slate-200 rounded-md pl-5 pr-2 py-1 text-slate-800" />
                                             </div>
                                         </td>
-                                        <td class="py-3 px-2.5 text-right">
-                                            <div class="relative">
-                                                <span class="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-[11px]">$</span>
-                                                <input type="number" step="0.01" :value="caComputeRowMetrics(rec).promoGen.toFixed(2)" @change="caUpdateNumericField(rec, 'promoGenerated', $event.target.value)" class="ca-ledger-input ca-no-spin w-full text-right font-mono ca-tabular-nums text-xs bg-slate-50 border border-slate-200 rounded-md pl-5 pr-2 py-1 text-slate-900 font-medium" />
+                                        <td class="py-3 px-2.5 text-right bg-emerald-50/20">
+                                            <div class="inline-flex items-center justify-between gap-1.5 w-full px-2 py-1 rounded-md bg-slate-100 border border-slate-200 font-mono ca-tabular-nums text-xs text-slate-900 font-semibold select-none cursor-not-allowed" title="Locked: Automatically fed by the Report Generator for the selected month and store. Cannot be manually altered.">
+                                                <span class="text-[10px] text-emerald-700">🔒</span>
+                                                <span>{{ caFormatCurrency(caComputeRowMetrics(rec).promoGen) }}</span>
                                             </div>
                                             <div class="mt-1.5 flex items-center justify-end gap-1 text-[11px] font-mono ca-tabular-nums">
                                                 <span class="text-slate-400">Pool:</span>
@@ -1292,13 +1293,17 @@ No statement entries found. Fast load data below.
                             <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center mb-3">
                                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                             </div>
-                            <h3 class="text-sm font-semibold text-slate-800">No brand reconciliation rows match this view</h3>
-                            <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">Add a new brand credit row, switch the accounting month filter, sync from Master Ledger, or import your 8-column CSV spreadsheet.</p>
-                            <div class="mt-4 flex items-center justify-center gap-2">
-                                <button @click="caOpenNewBrandModal()" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-500 transition">+ Add Brand Row</button>
+                            <h3 class="text-sm font-semibold text-slate-800">No Report Generation Brands Loaded for This View</h3>
+                            <p class="text-xs text-slate-500 mt-1 max-w-lg mx-auto">Upload Treez POS / Master Workbook in the ETL panel below to automatically feed generated totals from the Report Generator, or load all mapped report brands from your Brand Directory.</p>
+                            <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+                                <button @click="caPopulateMappedBrandsForMonth()" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-500 transition">Load Mapped Report Brands ({{ activeMonth === 'All' ? caFormatMonthLabel(caSelectedMonth) : activeMonth }})</button>
+                                <button @click="caOpenNewBrandModal()" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-500 transition">+ Add Mapped Brand</button>
                                 <button @click="caResetFilters()" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Reset Filters</button>
                             </div>
                         </div>
+                        <datalist id="caMappedBrandsList">
+                            <option v-for="b in caMappedBrandDirectory" :key="b.normKey" :value="b.vendor"></option>
+                        </datalist>
                     </section>
                 </div>
                 <!-- Slide-Over Drawer: Rep Email Correspondence & Multi-Invoice Splits -->
@@ -1343,8 +1348,8 @@ No statement entries found. Fast load data below.
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                                 <div>
-                                    <label class="block text-[11px] font-medium text-slate-600 mb-1">Brand Name</label>
-                                    <input type="text" v-model="caActiveDrawerRec.brand" @input="caSaveState()" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+                                    <label class="block text-[11px] font-medium text-slate-600 mb-1">Mapped Brand</label>
+                                    <input type="text" list="caMappedBrandsList" v-model="caActiveDrawerRec.brand" @change="caOnBrandChanged(caActiveDrawerRec)" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none" />
                                 </div>
                                 <div>
                                     <label class="block text-[11px] font-medium text-slate-600 mb-1">Rep Name</label>
@@ -1423,22 +1428,31 @@ No statement entries found. Fast load data below.
                 <div v-if="caShowNewBrandModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
                     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
                         <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
-                            <h3 class="text-sm font-semibold">Add Brand Promo Credit Row</h3>
+                            <h3 class="text-sm font-semibold">Add Mapped Report Brand Row</h3>
                             <button @click="caShowNewBrandModal = false" class="text-slate-400 hover:text-white">✕</button>
                         </div>
                         <form @submit.prevent="caSubmitNewBrandForm()" class="p-5 space-y-4 text-xs">
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div><label class="block font-semibold text-slate-700 mb-1">Col A: Brand Name *</label><input type="text" v-model="caNewBrandForm.brand" required placeholder="e.g. Apex Nutrition" class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none" /></div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Col A: Mapped Report Brand *</label>
+                                    <select v-model="caNewBrandForm.brand" @change="caOnNewBrandSelectChange()" required class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                                        <option value="" disabled>-- Select Mapped Brand --</option>
+                                        <option v-for="b in caMappedBrandDirectory" :key="b.normKey" :value="b.vendor">{{ b.vendor }}</option>
+                                    </select>
+                                </div>
                                 <div><label class="block font-semibold text-slate-700 mb-1">Col C: Current Month *</label><input type="month" v-model="caNewBrandForm.currentMonth" required class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none" /></div>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div><label class="block font-medium text-slate-600 mb-1">Store</label><select v-model="caNewBrandForm.site" class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none"><option value="Red Bluff">Red Bluff</option><option value="Redding">Redding</option><option value="">All / Shared</option></select></div>
+                                <div><label class="block font-medium text-slate-600 mb-1">Store</label><select v-model="caNewBrandForm.site" class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none"><option value="Red Bluff">Red Bluff</option><option value="Redding">Redding</option></select></div>
                                 <div><label class="block font-medium text-slate-600 mb-1">Rep Name</label><input type="text" v-model="caNewBrandForm.repName" placeholder="e.g. Sarah Jenkins" class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none" /></div>
-                                <div><label class="block font-medium text-slate-600 mb-1">Rep Email</label><input type="email" v-model="caNewBrandForm.repEmail" placeholder="sarah@vendor.com" class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none" /></div>
+                                <div><label class="block font-medium text-slate-600 mb-1">Rep Email</label><input type="email" v-model="caNewBrandForm.repEmail" placeholder="Auto-mapped" class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none" /></div>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-100">
                                 <div><label class="block font-semibold text-slate-700 mb-1">Col B: Prev Carry-Over ($)</label><input type="number" step="0.01" v-model="caNewBrandForm.prevCarryOver" class="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none" /></div>
-                                <div><label class="block font-semibold text-slate-700 mb-1">Col D: Promo Credits Generated ($)</label><input type="number" step="0.01" v-model="caNewBrandForm.promoGenerated" class="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none" /></div>
+                                <div>
+                                    <label class="block font-semibold text-emerald-700 mb-1">Col D: Generated Total (Locked 🔒)</label>
+                                    <input type="text" readonly disabled :value="caFormatCurrency(caGetLiveReportGenerated(caNewBrandForm.brand, caNewBrandForm.currentMonth, caNewBrandForm.site))" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-100 text-slate-700 font-mono font-bold cursor-not-allowed" title="Automatically fed from Report Generator for selected brand, month, and store" />
+                                </div>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div><label class="block font-medium text-slate-600 mb-1">Col E: Primary Invoice #</label><input type="text" v-model="caNewBrandForm.primaryInvoice" placeholder="e.g. INV-9012" class="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none" /></div>
@@ -5489,48 +5503,25 @@ doc.save(`Variance_Report_${activeSite.value.replace(/\s+/g, '_')}_${activeMonth
 
 
             // ==========================================
-            // [MOD_CREDITS_APPLIED] - Credits Applied Log (Gemini Canvas Section)
+            // [MOD_CREDITS_APPLIED] - Credits Applied Log (Mapped to Report Generator)
             // ==========================================
-            const CA_STORAGE_KEY = 'ap_promo_credit_reconciliation_test_v1';
-            const caGetSampleRecords = () => [
-                {
-                    id: 'rec_sample_1', brand: 'Apex Sports Nutrition', site: 'Red Bluff', repName: 'Sarah Jenkins', repEmail: 's.jenkins@apexnutrition.example',
-                    currentMonth: '2026-12', prevCarryOver: 350.00, promoGenerated: 1200.00, primaryInvoice: 'INV-88410', primaryApplied: 1550.00,
-                    secondaryInvoice: '', secondaryApplied: 0.00, secondarySplits: [], status: 'Confirmed & Applied',
-                    notes: [{ ts: '2026-12-18 10:14 AM', text: 'Rep Sarah confirmed applying full $1,550.00 pool directly to INV-88410. Balance zeroed out.' }]
-                },
-                {
-                    id: 'rec_sample_2', brand: 'Luminary Skincare Co.', site: 'Red Bluff', repName: 'Marcus Vance', repEmail: 'mvance@luminaryskin.example',
-                    currentMonth: '2026-12', prevCarryOver: 425.00, promoGenerated: 1850.00, primaryInvoice: 'INV-40219', primaryApplied: 1600.00,
-                    secondaryInvoice: 'INV-40288', secondaryApplied: 675.00, secondarySplits: [], status: 'Confirmed & Applied',
-                    notes: [
-                        { ts: '2026-12-16 02:40 PM', text: 'INV-40219 only had $1,600 open, leaving $675.00 remaining credit.' },
-                        { ts: '2026-12-19 09:05 AM', text: 'Marcus approved applying leftover $675.00 to second Dec invoice INV-40288.' }
-                    ]
-                },
-                {
-                    id: 'rec_sample_3', brand: 'Kodiak Outdoor Gear', site: 'Redding', repName: 'Elena Rostova', repEmail: 'elena.r@kodiakgear.example',
-                    currentMonth: '2026-12', prevCarryOver: 0.00, promoGenerated: 2400.00, primaryInvoice: 'INV-77104', primaryApplied: 1450.00,
-                    secondaryInvoice: 'INV-77190', secondaryApplied: 300.00, secondarySplits: [], status: 'Carried Over',
-                    notes: [{ ts: '2026-12-20 11:30 AM', text: 'Applied $1,450 to INV-77104 and $300 to INV-77190. Remaining $650.00 carries over to Jan 2027.' }]
-                },
-                {
-                    id: 'rec_sample_4', brand: 'Veridian Beverage Group', site: 'Redding', repName: 'Devon Brooks', repEmail: 'dbrooks@veridianbev.example',
-                    currentMonth: '2026-12', prevCarryOver: 610.50, promoGenerated: 940.00, primaryInvoice: 'INV-11902', primaryApplied: 900.00,
-                    secondaryInvoice: '', secondaryApplied: 0.00, secondarySplits: [], status: 'In Email Thread',
-                    notes: [{ ts: '2026-12-21 08:50 AM', text: 'Sent email breakdown to Devon asking if remaining $650.50 should apply to open INV-11985.' }]
-                },
-                {
-                    id: 'rec_sample_5', brand: 'Solstice Home Goods', site: 'Red Bluff', repName: 'Hannah Cho', repEmail: 'hcho@solsticehome.example',
-                    currentMonth: '2026-12', prevCarryOver: 180.00, promoGenerated: 1120.00, primaryInvoice: '', primaryApplied: 0.00,
-                    secondaryInvoice: '', secondaryApplied: 0.00, secondarySplits: [], status: 'Awaiting Rep Reply',
-                    notes: [{ ts: '2026-12-19 04:15 PM', text: 'Requested credit memo confirmation for $1,120 Dec promo + $180 Nov carry-over.' }]
-                }
-            ];
+            const CA_STORAGE_KEY = 'ap_promo_credit_reconciliation_report_v1';
+            const caMonthNameToYyyyMm = (mName) => {
+                if (!mName || mName === 'All') return 'ALL';
+                const idx = calendarMonths.indexOf(mName);
+                return idx !== -1 ? `2026-${String(idx + 1).padStart(2, '0')}` : '2026-10';
+            };
+            const caYyyyMmToMonthName = (yyyyMm) => {
+                if (!yyyyMm || yyyyMm === 'ALL') return 'All';
+                const parts = String(yyyyMm).split('-');
+                if (parts.length !== 2) return '';
+                const idx = parseInt(parts[1], 10) - 1;
+                return (idx >= 0 && idx < calendarMonths.length) ? calendarMonths[idx] : '';
+            };
             const caRecords = ref([]);
-            const caSelectedMonth = ref('2026-12');
-            const caCustomMonths = ref(['2026-10', '2026-11', '2026-12', '2027-01']);
-            const caSiteFilter = ref('ALL');
+            const caSelectedMonth = ref(caMonthNameToYyyyMm(activeMonth.value));
+            const caCustomMonths = ref(calendarMonths.map((_, i) => `2026-${String(i + 1).padStart(2, '0')}`));
+            const caSiteFilter = ref(activeSite.value || 'Red Bluff');
             const caStatusFilter = ref('ALL');
             const caBalanceFilter = ref('ALL');
             const caSearchQuery = ref('');
@@ -5561,15 +5552,15 @@ doc.save(`Variance_Report_${activeSite.value.replace(/\s+/g, '_')}_${activeMonth
                     if (raw) {
                         const parsed = JSON.parse(raw);
                         if (parsed && Array.isArray(parsed.records)) {
-                            caRecords.value = parsed.records;
-                            caSelectedMonth.value = parsed.selectedMonth || 'ALL';
-                            caCustomMonths.value = Array.isArray(parsed.customMonths) ? parsed.customMonths : ['2026-12'];
+                            caRecords.value = parsed.records.filter(r => !String(r.id || '').startsWith('rec_sample_'));
+                            if (Array.isArray(parsed.customMonths)) {
+                                parsed.customMonths.forEach(m => { if (m && !caCustomMonths.value.includes(m)) caCustomMonths.value.push(m); });
+                            }
                             return;
                         }
                     }
                 } catch (err) { console.error('Failed to read Credits Applied storage:', err); }
-                caRecords.value = caGetSampleRecords();
-                caSelectedMonth.value = '2026-12';
+                caRecords.value = [];
                 caSaveState();
             };
             caLoadState();
@@ -5600,9 +5591,83 @@ doc.save(`Variance_Report_${activeSite.value.replace(/\s+/g, '_')}_${activeMonth
                 const d = new Date();
                 return d.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) + ' ' + d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
             };
+            const caMappedBrandDirectory = computed(() => {
+                const map = {};
+                (masterBrands.value || []).forEach(b => {
+                    const rawVendor = String(b.vendor || '').trim();
+                    if (!rawVendor) return;
+                    const resolved = resolveToTreezBrandName(rawVendor, masterWorkbook.value?.data, treesSalesData.value) || rawVendor;
+                    if (isExcludedReportBrand(rawVendor) || isExcludedReportBrand(resolved)) return;
+                    const nk = normalizeBrandKey(resolved);
+                    if (!nk) return;
+                    if (!map[nk]) {
+                        map[nk] = { vendor: resolved, normKey: nk, rep: String(b.rep || '').trim(), email: String(b.email || '').trim() };
+                    } else {
+                        if (map[nk].vendor === map[nk].vendor.toUpperCase() && resolved !== resolved.toUpperCase()) map[nk].vendor = resolved;
+                        if (!map[nk].email && b.email) map[nk].email = String(b.email).trim();
+                        if (!map[nk].rep && b.rep) map[nk].rep = String(b.rep).trim();
+                    }
+                });
+                return Object.values(map).sort((a, b) => a.vendor.localeCompare(b.vendor));
+            });
+
+            const caReportGeneratorFeed = computed(() => {
+                const byKey = {};
+                const monthsWithData = new Set();
+                const dirByNorm = {};
+                caMappedBrandDirectory.value.forEach(d => { dirByNorm[d.normKey] = d; });
+
+                (inMemoryLedgerEvents.value || []).forEach(sale => {
+                    if (sale.type !== 'GENERATED') return;
+                    const saleMonth = sale.isolation_month || detectMonthFromDate(sale.dateClosed || sale.date || '');
+                    const yyyyMm = caMonthNameToYyyyMm(saleMonth);
+                    if (!saleMonth || yyyyMm === 'ALL') return;
+                    const saleSite = detectSiteFromName(sale.site || '') || activeSite.value;
+                    if (!saleSite) return;
+                    const promoTitle = sale.discountTitle || 'Promo';
+                    if (globalPromoFilters.value.length > 0 && !globalPromoFilters.value.includes(promoTitle)) return;
+
+                    const rawBrand = sale.brand || 'Unmapped';
+                    const vendor = resolveToTreezBrandName(rawBrand, masterWorkbook.value?.data, treesSalesData.value) || rawBrand;
+                    if (!vendor || isExcludedReportBrand(rawBrand) || isExcludedReportBrand(vendor)) return;
+
+                    const nk = normalizeBrandKey(vendor);
+                    if (!nk) return;
+                    monthsWithData.add(`${saleSite}|||${yyyyMm}`);
+                    const key = `${saleSite}|||${yyyyMm}|||${nk}`;
+                    if (!byKey[key]) {
+                        const dir = dirByNorm[nk];
+                        byKey[key] = {
+                            key, vendor, normKey: nk, site: saleSite, monthName: saleMonth, yyyyMm,
+                            email: (dir && dir.email) || emailMapping[vendor] || emailMapping[vendor.toUpperCase()] || '',
+                            rep: (dir && dir.rep) || '',
+                            generatedTotal: 0
+                        };
+                    }
+                    byKey[key].generatedTotal = caRoundCents(byKey[key].generatedTotal + (Number(sale.amount) || 0));
+                });
+
+                return { byKey, monthsWithData, items: Object.values(byKey) };
+            });
+
+            const caGetLiveReportGeneratedDetail = (brandName, yyyyMm, siteName) => {
+                const site = siteName || activeSite.value || 'Red Bluff';
+                const hasLoadedMonthData = caReportGeneratorFeed.value.monthsWithData.has(`${site}|||${yyyyMm}`);
+                if (!brandName || !yyyyMm || yyyyMm === 'ALL') return { hasLoadedMonthData, generatedTotal: 0 };
+                const resolved = resolveToTreezBrandName(brandName, masterWorkbook.value?.data, treesSalesData.value) || brandName;
+                const nk = normalizeBrandKey(resolved);
+                const hit = caReportGeneratorFeed.value.byKey[`${site}|||${yyyyMm}|||${nk}`];
+                return { hasLoadedMonthData, generatedTotal: hit ? caRoundCents(hit.generatedTotal) : 0 };
+            };
+
+            const caGetLiveReportGenerated = (brandName, yyyyMm, siteName) => {
+                return caGetLiveReportGeneratedDetail(brandName, yyyyMm, siteName).generatedTotal;
+            };
+
             const caComputeRowMetrics = (rec) => {
                 const prevCarry = caRoundCents(rec.prevCarryOver);
-                const promoGen = caRoundCents(rec.promoGenerated);
+                const liveInfo = caGetLiveReportGeneratedDetail(rec.brand, rec.currentMonth, rec.site || activeSite.value);
+                const promoGen = liveInfo.hasLoadedMonthData ? caRoundCents(liveInfo.generatedTotal) : caRoundCents(rec.promoGenerated);
                 const totalPool = caRoundCents(prevCarry + promoGen);
                 const primaryApplied = caRoundCents(rec.primaryApplied);
                 const remainingAfterPrimary = caRoundCents(totalPool - primaryApplied);
@@ -5762,24 +5827,59 @@ doc.save(`Variance_Report_${activeSite.value.replace(/\s+/g, '_')}_${activeMonth
                 const b = rec.brand; caRecords.value = caRecords.value.filter(r => r.id !== rec.id);
                 caActiveDrawerId.value = null; caSaveState(); caShowToast(`Deleted row for ${b}.`);
             };
+            const caOnBrandChanged = (rec) => {
+                if (!rec) return;
+                const resolved = resolveToTreezBrandName(rec.brand, masterWorkbook.value?.data, treesSalesData.value) || rec.brand;
+                const nk = normalizeBrandKey(resolved);
+                const dir = caMappedBrandDirectory.value.find(d => d.normKey === nk);
+                if (dir) {
+                    rec.brand = dir.vendor;
+                    if (!rec.repEmail && dir.email) rec.repEmail = dir.email;
+                    if (!rec.repName && dir.rep) rec.repName = dir.rep;
+                }
+                const live = caGetLiveReportGeneratedDetail(rec.brand, rec.currentMonth, rec.site || activeSite.value);
+                if (live.hasLoadedMonthData) rec.promoGenerated = live.generatedTotal;
+                caSaveState();
+            };
+            const caOnNewBrandSelectChange = () => {
+                const nk = normalizeBrandKey(caNewBrandForm.value.brand);
+                const dir = caMappedBrandDirectory.value.find(d => d.normKey === nk);
+                if (dir) {
+                    if (dir.email) caNewBrandForm.value.repEmail = dir.email;
+                    if (dir.rep) caNewBrandForm.value.repName = dir.rep;
+                }
+            };
+            const caOnSelectedMonthChange = () => {
+                const mName = caYyyyMmToMonthName(caSelectedMonth.value);
+                if (mName) activeMonth.value = mName;
+                caSaveState();
+            };
+            const caOnSiteFilterChange = () => {
+                if (caSiteFilter.value === 'Red Bluff' || caSiteFilter.value === 'Redding') {
+                    activeSite.value = caSiteFilter.value;
+                }
+                caSaveState();
+            };
             const caOpenNewBrandModal = () => {
-                caNewBrandForm.value = { brand: '', currentMonth: caSelectedMonth.value !== 'ALL' ? caSelectedMonth.value : '2026-12', site: activeSite.value || 'Red Bluff', repName: '', repEmail: '', prevCarryOver: 0, promoGenerated: 0, primaryInvoice: '', primaryApplied: 0, initialNote: '' };
+                const defMo = caSelectedMonth.value !== 'ALL' ? caSelectedMonth.value : caMonthNameToYyyyMm(activeMonth.value === 'All' ? 'October' : activeMonth.value);
+                caNewBrandForm.value = { brand: '', currentMonth: defMo, site: activeSite.value || 'Red Bluff', repName: '', repEmail: '', prevCarryOver: 0, primaryInvoice: '', primaryApplied: 0, initialNote: '' };
                 caShowNewBrandModal.value = true;
             };
             const caSubmitNewBrandForm = () => {
                 const f = caNewBrandForm.value;
                 if (!f.brand.trim() || !f.currentMonth) return;
+                const live = caGetLiveReportGeneratedDetail(f.brand, f.currentMonth, f.site);
                 const rec = {
                     id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-                    brand: f.brand.trim(), site: f.site || '', repName: (f.repName || '').trim(), repEmail: (f.repEmail || '').trim(),
-                    currentMonth: f.currentMonth, prevCarryOver: caRoundCents(f.prevCarryOver), promoGenerated: caRoundCents(f.promoGenerated),
+                    brand: f.brand.trim(), site: f.site || activeSite.value || 'Red Bluff', repName: (f.repName || '').trim(), repEmail: (f.repEmail || '').trim(),
+                    currentMonth: f.currentMonth, prevCarryOver: caRoundCents(f.prevCarryOver), promoGenerated: caRoundCents(live.generatedTotal),
                     primaryInvoice: (f.primaryInvoice || '').trim(), primaryApplied: caRoundCents(f.primaryApplied),
                     secondaryInvoice: '', secondaryApplied: 0, secondarySplits: [], status: 'Awaiting Rep Reply',
                     notes: f.initialNote && f.initialNote.trim() ? [{ ts: caNowTimestamp(), text: f.initialNote.trim() }] : []
                 };
                 if (!caCustomMonths.value.includes(f.currentMonth)) caCustomMonths.value.push(f.currentMonth);
                 caRecords.value.unshift(rec); caSelectedMonth.value = f.currentMonth; caShowNewBrandModal.value = false; caSaveState();
-                caShowToast(`Added ${rec.brand} for ${caFormatMonthLabel(rec.currentMonth)}.`);
+                caShowToast(`Added ${rec.brand} (${caFormatCurrency(rec.promoGenerated)} generated) for ${caFormatMonthLabel(rec.currentMonth)}.`);
             };
             const caOpenRollOverModal = () => {
                 const months = caAllKnownMonths.value;
@@ -5836,74 +5936,118 @@ doc.save(`Variance_Report_${activeSite.value.replace(/\s+/g, '_')}_${activeMonth
             };
             const caOpenResetModal = (mode) => {
                 caShowDataMenu.value = false;
-                if (mode === 'samples') {
-                    caCustomDialog.value = {
-                        open: true, title: 'Reset to Sample Scenarios?',
-                        message: 'Replaces current Credits Applied records with the 5 demonstration AP scenarios for Dec 2026.',
-                        showMonthInput: false, monthValue: '', confirmLabel: 'Load Sample Data', danger: false,
-                        action: () => {
-                            caRecords.value = caGetSampleRecords(); caSelectedMonth.value = '2026-12';
-                            caCustomMonths.value = ['2026-10', '2026-11', '2026-12', '2027-01']; caSaveState();
-                            caShowToast('Loaded sample AP reconciliation records.');
-                        }
-                    };
-                } else {
-                    caCustomDialog.value = {
-                        open: true, title: 'Clear All Ledger Records?',
-                        message: 'Clears all Credits Applied records so you can start blank or import your CSV.',
-                        showMonthInput: false, monthValue: '', confirmLabel: 'Clear All Records', danger: true,
-                        action: () => { caRecords.value = []; caSaveState(); caShowToast('Cleared all records.'); }
-                    };
-                }
+                caCustomDialog.value = {
+                    open: true, title: 'Clear All Ledger Records?',
+                    message: 'Clears all Credits Applied records so you can start blank or re-sync from the Report Generator.',
+                    showMonthInput: false, monthValue: '', confirmLabel: 'Clear All Records', danger: true,
+                    action: () => { caRecords.value = []; caSaveState(); caShowToast('Cleared all records.'); }
+                };
             };
             const caConfirmCustomDialog = () => {
                 if (typeof caCustomDialog.value.action === 'function') caCustomDialog.value.action();
                 caCustomDialog.value.open = false;
             };
             const caResetFilters = () => {
-                caSelectedMonth.value = 'ALL'; caSiteFilter.value = 'ALL'; caStatusFilter.value = 'ALL'; caBalanceFilter.value = 'ALL'; caSearchQuery.value = '';
+                caSelectedMonth.value = caMonthNameToYyyyMm(activeMonth.value);
+                caSiteFilter.value = activeSite.value || 'ALL';
+                caStatusFilter.value = 'ALL'; caBalanceFilter.value = 'ALL'; caSearchQuery.value = '';
                 caSaveState();
             };
-            const caSyncFromMasterLedger = () => {
-                const mIdx = calendarMonths.indexOf(activeMonth.value);
-                const targetYyyyMm = mIdx !== -1 ? `2026-${String(mIdx + 1).padStart(2, '0')}` : (caSelectedMonth.value !== 'ALL' ? caSelectedMonth.value : '2026-10');
-                const rows = masterLedgerData.value || [];
-                if (rows.length === 0) {
-                    caShowToast(`No Master Ledger data loaded for ${activeSite.value} (${activeMonth.value}). Load POS/Workbook in the ETL panel first.`, 'error');
-                    return;
-                }
+            const caPopulateMappedBrandsForMonth = () => {
+                caShowDataMenu.value = false;
+                const targetYyyyMm = caSelectedMonth.value !== 'ALL' ? caSelectedMonth.value : caMonthNameToYyyyMm(activeMonth.value === 'All' ? 'October' : activeMonth.value);
+                const targetSite = (caSiteFilter.value === 'Red Bluff' || caSiteFilter.value === 'Redding') ? caSiteFilter.value : (activeSite.value || 'Red Bluff');
                 let added = 0, updated = 0;
-                rows.forEach(item => {
-                    const genAmt = caRoundCents(item.generated);
-                    if (genAmt <= 0) return;
-                    const brandName = String(item.vendor || '').trim();
-                    if (!brandName) return;
-                    const dirEntry = (masterBrands.value || []).find(b => b.vendor.toLowerCase() === brandName.toLowerCase());
-                    const mappedEmail = emailMapping[brandName] || emailMapping[brandName.toUpperCase()] || (dirEntry ? dirEntry.email : '') || '';
-                    const mappedRep = dirEntry ? (dirEntry.rep || '') : '';
-                    const existing = caRecords.value.find(r => r.currentMonth === targetYyyyMm && (r.site || '') === activeSite.value && r.brand.trim().toLowerCase() === brandName.toLowerCase());
+                caMappedBrandDirectory.value.forEach(dir => {
+                    const live = caGetLiveReportGeneratedDetail(dir.vendor, targetYyyyMm, targetSite);
+                    const existing = caRecords.value.find(r =>
+                        r.currentMonth === targetYyyyMm && (r.site || '') === targetSite &&
+                        normalizeBrandKey(resolveToTreezBrandName(r.brand, masterWorkbook.value?.data, treesSalesData.value) || r.brand) === dir.normKey
+                    );
                     if (existing) {
-                        existing.promoGenerated = genAmt;
-                        if (!existing.repEmail && mappedEmail) existing.repEmail = mappedEmail;
-                        if (!existing.repName && mappedRep) existing.repName = mappedRep;
+                        if (live.hasLoadedMonthData) existing.promoGenerated = live.generatedTotal;
+                        if (!existing.repEmail && dir.email) existing.repEmail = dir.email;
+                        if (!existing.repName && dir.rep) existing.repName = dir.rep;
                         updated++;
                     } else {
                         caRecords.value.push({
-                            id: 'rec_sync_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                            brand: brandName, site: activeSite.value, repName: mappedRep, repEmail: mappedEmail,
-                            currentMonth: targetYyyyMm, prevCarryOver: 0, promoGenerated: genAmt,
+                            id: 'rec_dir_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '_' + added,
+                            brand: dir.vendor, site: targetSite, repName: dir.rep || '', repEmail: dir.email || '',
+                            currentMonth: targetYyyyMm, prevCarryOver: 0, promoGenerated: live.hasLoadedMonthData ? live.generatedTotal : 0,
                             primaryInvoice: '', primaryApplied: 0, secondaryInvoice: '', secondaryApplied: 0, secondarySplits: [],
-                            status: 'Awaiting Rep Reply',
-                            notes: [{ ts: caNowTimestamp(), text: `Synced ${caFormatCurrency(genAmt)} generated promo credits from ${activeSite.value} (${activeMonth.value}).` }]
+                            status: 'Awaiting Rep Reply', notes: []
                         });
                         added++;
                     }
                 });
                 if (!caCustomMonths.value.includes(targetYyyyMm)) caCustomMonths.value.push(targetYyyyMm);
-                caSelectedMonth.value = targetYyyyMm;
-                caSaveState();
-                caShowToast(`Synced ${activeSite.value} (${caFormatMonthLabel(targetYyyyMm)}): ${added} added, ${updated} updated.`);
+                caSelectedMonth.value = targetYyyyMm; caSiteFilter.value = targetSite; caSaveState();
+                caShowToast(`Loaded ${caMappedBrandDirectory.value.length} mapped report brands for ${targetSite} (${caFormatMonthLabel(targetYyyyMm)}): ${added} added, ${updated} updated.`);
             };
+            const caSyncFromReportGenerator = (silent = false) => {
+                const feed = caReportGeneratorFeed.value;
+                const targetSite = activeSite.value;
+                const targetMonth = activeMonth.value;
+                const targetYyyyMm = caMonthNameToYyyyMm(targetMonth);
+                const matchingItems = feed.items.filter(item => {
+                    if (targetSite && targetSite !== 'All' && item.site !== targetSite) return false;
+                    if (targetYyyyMm !== 'ALL' && item.yyyyMm !== targetYyyyMm) return false;
+                    return true;
+                });
+                if (matchingItems.length === 0) {
+                    if (!silent) caShowToast(`No Report Generator entries found for ${targetSite} (${targetMonth}). Upload Treez POS or Master Workbook in the ETL panel below.`, 'error');
+                    return;
+                }
+                let added = 0, updated = 0;
+                matchingItems.forEach(item => {
+                    const existing = caRecords.value.find(r =>
+                        r.currentMonth === item.yyyyMm && (r.site || '') === item.site &&
+                        normalizeBrandKey(resolveToTreezBrandName(r.brand, masterWorkbook.value?.data, treesSalesData.value) || r.brand) === item.normKey
+                    );
+                    if (existing) {
+                        existing.brand = item.vendor;
+                        existing.promoGenerated = caRoundCents(item.generatedTotal);
+                        if (!existing.repEmail && item.email) existing.repEmail = item.email;
+                        if (!existing.repName && item.rep) existing.repName = item.rep;
+                        updated++;
+                    } else if (item.generatedTotal > 0) {
+                        caRecords.value.push({
+                            id: 'rec_rg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6) + '_' + added,
+                            brand: item.vendor, site: item.site, repName: item.rep || '', repEmail: item.email || '',
+                            currentMonth: item.yyyyMm, prevCarryOver: 0, promoGenerated: caRoundCents(item.generatedTotal),
+                            primaryInvoice: '', primaryApplied: 0, secondaryInvoice: '', secondaryApplied: 0, secondarySplits: [],
+                            status: 'Awaiting Rep Reply',
+                            notes: [{ ts: caNowTimestamp(), text: `Fed ${caFormatCurrency(item.generatedTotal)} from Report Generator (${item.site} • ${item.monthName}).` }]
+                        });
+                        added++;
+                    }
+                });
+                caRecords.value.forEach(r => {
+                    const site = r.site || targetSite;
+                    if (feed.monthsWithData.has(`${site}|||${r.currentMonth}`)) {
+                        const live = caGetLiveReportGeneratedDetail(r.brand, r.currentMonth, site);
+                        r.promoGenerated = live.generatedTotal;
+                    }
+                });
+                if (targetYyyyMm !== 'ALL' && !caCustomMonths.value.includes(targetYyyyMm)) caCustomMonths.value.push(targetYyyyMm);
+                caSaveState();
+                if (!silent) caShowToast(`Fed Report Generator totals (${targetSite} • ${targetMonth}): ${added} added, ${updated} updated.`);
+            };
+            Vue.watch(activeMonth, (newMo) => {
+                const mapped = caMonthNameToYyyyMm(newMo);
+                if (mapped && caSelectedMonth.value !== mapped) caSelectedMonth.value = mapped;
+                caSyncFromReportGenerator(true);
+            });
+            Vue.watch(activeSite, (newSite) => {
+                if (newSite && caSiteFilter.value !== 'ALL') caSiteFilter.value = newSite;
+                caSyncFromReportGenerator(true);
+            });
+            Vue.watch([inMemoryLedgerEvents, globalPromoFilters], () => {
+                caSyncFromReportGenerator(true);
+            }, { deep: true });
+            Vue.watch(activeTab, (newTab) => {
+                if (newTab === 'CreditsApplied') caSyncFromReportGenerator(true);
+            });
             const caTriggerDownload = (blob, filename) => {
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a'); a.href = url; a.download = filename;
@@ -6067,7 +6211,9 @@ chartCanvas, selectedLedgerVendor,
                 caAddCorrespondenceNote, caDeleteCorrespondenceNote, caDeleteDrawerRow,
                 caOpenNewBrandModal, caSubmitNewBrandForm, caOpenRollOverModal, caExecuteMonthRollOver,
                 caPromptAddCustomMonth, caOpenResetModal, caConfirmCustomDialog, caResetFilters,
-                caSyncFromMasterLedger, caExportCSV, caImportCSV, caExportJSON, caImportJSON
+                caMappedBrandDirectory, caGetLiveReportGenerated, caOnBrandChanged, caOnNewBrandSelectChange,
+                caOnSelectedMonthChange, caOnSiteFilterChange, caPopulateMappedBrandsForMonth, caSyncFromReportGenerator,
+                caExportCSV, caImportCSV, caExportJSON, caImportJSON
             };
         }
     }).mount('#app');
